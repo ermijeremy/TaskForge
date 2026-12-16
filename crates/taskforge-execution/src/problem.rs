@@ -223,7 +223,8 @@ pub fn load_problems(directory: impl AsRef<Path>) -> Result<Vec<Problem>, Proble
         .collect()
 }
 
-fn validate_id(id: &str) -> Result<(), ProblemError> {
+/// Validate the shared problem and test case identifier format.
+pub fn validate_id(id: &str) -> Result<(), ProblemError> {
     if id.is_empty()
         || id.len() > 64
         || !id

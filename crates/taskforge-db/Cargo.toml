@@ -27,3 +27,7 @@ required-features = ["postgres-tests"]
 [[test]]
 name = "seed"
 required-features = ["postgres-tests"]
+
+[[test]]
+name = "admission"
+required-features = ["postgres-tests"]
