@@ -68,7 +68,7 @@ preserved. `load_problems` selects the three active `-v2` definitions explicitly
 The legacy runtime identifier remains readable for archived definitions; it does
 not bypass the execution backend's exact current-runtime readiness check.
 
-## Stable order and future seeding
+## Stable order and immutable seeding
 
 `schema_version = 1` identifies the document format. The revision suffixes in problem IDs identify
 immutable problem revisions. Test arrays have explicit zero-based `position`
@@ -77,8 +77,8 @@ These documents can seed Phase 2 problem/test records without changing their dat
 
 Changing an existing problem's contract, runtime, limits or tests requires a new
 problem ID and an explicit catalog update. The loader checks current structure;
-Git review and the future idempotent seed command enforce immutability across
-revisions. There is no database seeder or in-place-edit API in this issue.
+Git review and the [idempotent seed command](../docs/persistence.md) enforce
+immutability across revisions.
 
 ## Named Python sources
 

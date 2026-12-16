@@ -1,0 +1,29 @@
+[package]
+name = "taskforge-db"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+clap.workspace = true
+taskforge-execution.workspace = true
+thiserror.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+postgres-tests = []
+
+[[test]]
+name = "postgres"
+required-features = ["postgres-tests"]
+
+[[test]]
+name = "seed"
+required-features = ["postgres-tests"]
