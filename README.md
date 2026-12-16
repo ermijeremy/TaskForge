@@ -1,7 +1,7 @@
 # TaskForge
 
 A backend project exploring reliable, resource-bounded online code judging.
-See [project.md](project.md) for the design and the [Phase 1 plan](phase_1.md)
+See [project.md](project.md) for the design and the [Phase 2 plan](phase_2.md)
 for the current implementation roadmap.
 
 ## Current scope
@@ -14,8 +14,11 @@ stored cases and 16 named fixture sources on the pinned CPython 3.14.10 runtime.
 The [consolidated verification record](docs/setup/phase-1-verification.md) maps
 all Phase 1 scenarios to tests and records the actual supported-host run:
 130 normal tests and nine explicit native tests passed. It also documents the
-remaining host/kernel and crash-recovery limits. HTTP/database features remain
-future phases.
+remaining host/kernel and crash-recovery limits.
+
+**Phase 2 has started.** The [PostgreSQL guide](docs/persistence.md) covers
+migrations, immutable seeding, validated reads and integration tests.
+HTTP, admission, and worker execution are still planned.
 
 Start with the [CLI guide](docs/judge-local-cli.md),
 [native setup](docs/setup/linux-isolate.md), and

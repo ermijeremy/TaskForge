@@ -169,7 +169,8 @@ complete:** the local JSON CLI, execution library and all six exit criteria are
 supported by [the consolidated verification matrix](docs/setup/phase-1-verification.md).
 The recorded run passed 130 normal tests and nine explicit native-host checks.
 The setup, completed exercises and remaining limitations are linked from the
-[Phase 1 plan](phase_1.md). Phases 2–4 remain planned.
+[Phase 1 plan](phase_1.md). Phase 2 has started with [PostgreSQL persistence](docs/persistence.md).
+Phases 3–4 remain planned.
 
 ## 10. Portfolio Deliverables
 

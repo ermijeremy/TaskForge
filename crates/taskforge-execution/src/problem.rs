@@ -24,7 +24,7 @@ pub enum ProblemRuntime {
 }
 
 /// Unlike host configuration, immutable problem fixtures require every limit.
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProblemLimits {
     pub cpu_time_ms: u64,
@@ -46,7 +46,7 @@ impl From<ProblemLimits> for LimitSettings {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PublicExample {
     pub input: String,
@@ -54,7 +54,7 @@ pub struct PublicExample {
 }
 
 /// Safe to serialize as public problem information; contains no private cases.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PublicProblem {
     pub schema_version: u32,
     pub id: String,
@@ -68,7 +68,7 @@ pub struct PublicProblem {
 }
 
 /// Trusted judge data. These values must never be staged with submitted source.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TestCase {
     pub id: String,

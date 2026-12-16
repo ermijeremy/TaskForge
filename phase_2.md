@@ -1,6 +1,8 @@
 # Phase 2 — Durable API and Single Worker
 
-**Status:** Planned; no implementation yet.
+**Status** — Section 1.1 is complete. The [persistence guide](docs/persistence.md)
+records the migration, immutable seed and query checks.
+Sections 1.2–1.5 are planned.
 
 **Depends on:** All exit checks in [Phase 1](phase_1.md).
 
@@ -113,7 +115,7 @@ Integration tests must query the real database to verify atomicity and persisted
 
 ## 3. Exit Criteria
 
-- [ ] Migrations and seed command reproduce the schema and three problems.
+- [x] Migrations and seed command reproduce the schema and three problems.
 - [ ] All routes and the error contract are documented with example requests.
 - [ ] Acceptance commits a submission and job together before returning 202.
 - [ ] The worker evaluates committed jobs independently of the API.
