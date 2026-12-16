@@ -2,7 +2,7 @@
 
 **Status** — Section 1.1 is complete. The [persistence guide](docs/persistence.md)
 records the migration, immutable seed and query checks.
-Section 1.3 is in progress with an [admission exercise](docs/admission.md).
+Section 1.3 is complete with an [admission guide](docs/admission.md).
 HTTP, worker execution and deployment are planned.
 
 **Depends on:** All exit checks in [Phase 1](phase_1.md).

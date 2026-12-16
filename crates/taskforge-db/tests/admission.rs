@@ -65,7 +65,6 @@ async fn unreachable_database_has_a_bounded_failure(pool: PgPool) {
 }
 
 #[sqlx::test(fixtures("sample"))]
-#[ignore = "issue #21 owner exercise"]
 async fn committed_pair_and_capacity_lifecycle(pool: PgPool) {
     let unknown = Submission::new("absent", "python", "pass").unwrap();
     assert_eq!(
@@ -109,7 +108,6 @@ async fn committed_pair_and_capacity_lifecycle(pool: PgPool) {
 }
 
 #[sqlx::test(fixtures("sample"))]
-#[ignore = "issue #21 owner exercise"]
 async fn failed_job_insert_rolls_back_submission(pool: PgPool) {
     sqlx::query("ALTER TABLE jobs ADD CONSTRAINT reject_test_job CHECK (false)")
         .execute(&pool)
@@ -123,7 +121,6 @@ async fn failed_job_insert_rolls_back_submission(pool: PgPool) {
 }
 
 #[sqlx::test(fixtures("sample"))]
-#[ignore = "issue #21 owner exercise"]
 async fn independent_instances_share_capacity(pool: PgPool) {
     let instances = [
         independent_pool(&pool, 4).await,
@@ -176,7 +173,6 @@ async fn wait_for_blocked_query(blocker: &mut sqlx::PgConnection) {
 }
 
 #[sqlx::test(fixtures("sample"))]
-#[ignore = "issue #21 owner exercise"]
 async fn waiter_counts_after_the_previous_commit(pool: PgPool) {
     let mut holder = pool.begin().await.unwrap();
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
@@ -201,7 +197,6 @@ async fn waiter_counts_after_the_previous_commit(pool: PgPool) {
 }
 
 #[sqlx::test(fixtures("sample"))]
-#[ignore = "issue #21 owner exercise"]
 async fn held_lock_times_out_without_writes(pool: PgPool) {
     let mut holder = pool.begin().await.unwrap();
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
@@ -218,7 +213,6 @@ async fn held_lock_times_out_without_writes(pool: PgPool) {
 }
 
 #[sqlx::test(fixtures("sample"))]
-#[ignore = "issue #21 owner exercise"]
 async fn cancellation_before_job_insert_rolls_back(pool: PgPool) {
     let mut holder = pool.begin().await.unwrap();
     // Allow the count, block INSERT on jobs after the submission insert.

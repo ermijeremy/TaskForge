@@ -18,7 +18,7 @@ remaining host/kernel and crash-recovery limits.
 
 **Phase 2 has started.** The [PostgreSQL guide](docs/persistence.md) covers
 migrations, immutable seeding, validated reads and integration tests.
-The [admission exercise](docs/admission.md) covers atomic acceptance and
+The [admission guide](docs/admission.md) covers atomic acceptance and
 backlog limits. HTTP and worker execution are still planned.
 
 Start with the [CLI guide](docs/judge-local-cli.md),

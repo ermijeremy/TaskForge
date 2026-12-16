@@ -1,9 +1,7 @@
 # Phase 2 submission admission
 
-[Issue #21](https://github.com/ermijeremy/TaskForge/issues/21) prepares a
+[Issue #21](https://github.com/ermijeremy/TaskForge/issues/21) implements a
 durable way for independent API instances to share one backlog limit.
-The transaction exercise is open. Calling `admit` currently returns
-`AdmissionError::Pending` after transaction setup and persists nothing.
 
 ## What is ready
 
@@ -20,12 +18,11 @@ The transaction exercise is open. Calling `admit` currently returns
   per lock wait, five seconds per statement and seven seconds per transaction.
   SQLx errors map to `Unavailable` without leaking database details.
 
-## Exercise
+## Transaction contract
 
-Implement [admit_in_transaction](../crates/taskforge-db/src/admission.rs).
-It receives a transaction already using READ COMMITTED, the limit, and a
+[admit_in_transaction](../crates/taskforge-db/src/admission.rs) receives a transaction already using READ COMMITTED, the limit, and a
 validated submission. The result is a committed submission UUID or an
-`AdmissionError`. Remove the `Pending` variant when done.
+`AdmissionError`.
 
 * Use the same exclusive transaction-scoped advisory lock for every admission.
   Bind `ADMISSION_LOCK_KEY` to `pg_advisory_xact_lock`. PostgreSQL releases
@@ -37,8 +34,8 @@ validated submission. The result is a committed submission UUID or an
   Compare the i64 count to `limit.get()`. Reject at or above the limit with
   `AtCapacity`. This serializes a short section of all admissions to keep the
   cap exact. Keep runner work outside it.
-* Distinguish `UnknownProblem` from database failures. One option is to
-  insert from a matching problem row and check the optional returned ID.
+* Distinguish `UnknownProblem` from database failures. The count query also
+  checks that the problem exists before either insert.
   Bind the validated source, use the fixed language and let PostgreSQL supply
   UUIDs and timestamps. The job references the returned submission ID.
 * Use the same transaction throughout. Return the UUID only after successful
@@ -54,17 +51,15 @@ Request deduplication is deferred.
 ## Verification
 
 Use the [disposable PostgreSQL setup](persistence.md#run-locally). The first
-command runs all active database checks. The second runs the six exercise
-tests that require the transaction implementation.
+command runs all active database checks. The second focuses on admission.
 
 ```bash
 cargo test --locked -p taskforge-db --features postgres-tests
-cargo test --locked -p taskforge-db --features postgres-tests --test admission -- --ignored
+cargo test --locked -p taskforge-db --features postgres-tests --test admission
 ```
 
 [The tests](../crates/taskforge-db/tests/admission.rs) check committed rows,
 forced job-insert failure, running and terminal capacity, two competing pools,
 a waiter behind an uncommitted admission, lock timeout and cancellation.
 The cancellation test holds a table lock compatible with counting and
-incompatible with inserting a job. Remove the six ignore attributes when
-the exercise passes, then rerun the first command.
+incompatible with inserting a job.

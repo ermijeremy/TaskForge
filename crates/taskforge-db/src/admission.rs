@@ -28,8 +28,6 @@ pub enum AdmissionError {
     AtCapacity,
     #[error("admission unavailable")]
     Unavailable,
-    #[error("admission transaction pending issue #21 exercise")]
-    Pending,
 }
 
 impl From<sqlx::Error> for AdmissionError {
@@ -131,14 +129,46 @@ async fn begin_admission(pool: &PgPool) -> Result<Transaction<'static, Postgres>
     Ok(tx)
 }
 
-/// Issue #21 owner exercise. See docs/admission.md for the transaction contract.
-/// Own the transaction through commit so a cancelled future drops it.
+/// Keep ownership through commit so cancellation drops the open transaction.
 async fn admit_in_transaction(
-    _tx: Transaction<'_, Postgres>,
-    _limit: AdmissionLimit,
-    _submission: Submission<'_>,
+    mut tx: Transaction<'_, Postgres>,
+    limit: AdmissionLimit,
+    submission: Submission<'_>,
 ) -> Result<Uuid, AdmissionError> {
-    Err(AdmissionError::Pending)
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(ADMISSION_LOCK_KEY)
+        .execute(&mut *tx)
+        .await?;
+
+    // READ COMMITTED needs a new statement snapshot after waiting for the lock.
+    let (known, unfinished): (bool, i64) = sqlx::query_as(
+        "SELECT EXISTS (SELECT FROM problems WHERE id = $1),
+                (SELECT count(*) FROM jobs WHERE state IN ('queued','running'))",
+    )
+    .bind(submission.problem_id())
+    .fetch_one(&mut *tx)
+    .await?;
+    if !known {
+        return Err(AdmissionError::UnknownProblem);
+    }
+    if unfinished >= limit.get() {
+        return Err(AdmissionError::AtCapacity);
+    }
+
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO submissions (problem_id, language, source)
+         VALUES ($1, 'python', $2) RETURNING id",
+    )
+    .bind(submission.problem_id())
+    .bind(submission.source())
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query("INSERT INTO jobs (submission_id) VALUES ($1)")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(id)
 }
 
 #[cfg(test)]
