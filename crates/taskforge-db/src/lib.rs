@@ -7,6 +7,7 @@ use taskforge_execution::Problem;
 use thiserror::Error;
 use tokio::time::timeout;
 
+pub mod admission;
 pub mod seed;
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
