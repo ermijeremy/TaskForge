@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment:
+      POSTGRES_DB: taskforge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a generated local password}
+    ports:
+      - "127.0.0.1:${TASKFORGE_DB_PORT:-55432}:5432"
+    volumes:
+      - judge-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "taskforge"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?Set a generated local password}@db:5432/taskforge
+      TASKFORGE_BIND: 0.0.0.0:8080
+      TASKFORGE_DB_MAX_CONNECTIONS: ${TASKFORGE_DB_MAX_CONNECTIONS:-5}
+      TASKFORGE_DB_ACQUIRE_MS: ${TASKFORGE_DB_ACQUIRE_MS:-3000}
+      TASKFORGE_ADMISSION_LIMIT: ${TASKFORGE_ADMISSION_LIMIT:-1000}
+      TASKFORGE_BODY_BYTES: ${TASKFORGE_BODY_BYTES:-98304}
+      TASKFORGE_SOURCE_BYTES: ${TASKFORGE_SOURCE_BYTES:-65536}
+      TASKFORGE_RETRY_SECONDS: ${TASKFORGE_RETRY_SECONDS:-2}
+    ports:
+      - "127.0.0.1:${TASKFORGE_API_PORT:-8080}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r protocol status reason <&3
+          test "$$status" = 200
+      interval: 3s
+      timeout: 5s
+      retries: 20
+volumes:
+  judge-data:

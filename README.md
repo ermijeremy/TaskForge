@@ -2,7 +2,7 @@
 
 A backend project exploring reliable, resource-bounded online code judging.
 See [project.md](project.md) for the design and the [Phase 2 plan](phase_2.md)
-for the current implementation roadmap.
+for the durable submission workflow.
 
 ## Current scope
 
@@ -16,10 +16,13 @@ all Phase 1 scenarios to tests and records the actual supported-host run:
 130 normal tests and nine explicit native tests passed. It also documents the
 remaining host/kernel and crash-recovery limits.
 
-**Phase 2 has started.** The [PostgreSQL guide](docs/persistence.md) covers
+**Phase 2 is complete.** [Run the complete local stack](docs/setup/phase-2.md) or review
+[the verification matrix](docs/setup/phase-2-verification.md).
+The [PostgreSQL guide](docs/persistence.md) covers
 migrations, immutable seeding, validated reads and integration tests.
 The [admission guide](docs/admission.md) covers atomic acceptance and
-backlog limits. The [HTTP API](docs/api.md) accepts and tracks submissions. The [native worker](docs/worker.md) judges committed jobs through Isolate.
+backlog limits. The [HTTP API](docs/api.md) accepts and tracks submissions.
+The [native worker](docs/worker.md) judges committed jobs through Isolate.
 
 Start with the [CLI guide](docs/judge-local-cli.md),
 [native setup](docs/setup/linux-isolate.md), and
@@ -46,6 +49,9 @@ TASKFORGE_REAL_CONFIG="$PWD/examples/judge.local.json" bash tools/verify-phase-1
 ```text
 crates/
   taskforge-execution/   configuration, fixtures, contracts, sandbox lifecycle, supervision, ordered evaluation
+  taskforge-db/         migrations, problem imports and atomic admission
+  taskforge-api/        HTTP and public result projection
+  taskforge-worker/     single-slot claim, execution and terminal publication
   judge-local/          judging, configuration/readiness commands and JSON reporting
 fixtures/
   problems/             three versioned JSON problem definitions
@@ -179,8 +185,8 @@ python3 tools/check-python-fixtures.py
 
 The problem tests check every expected answer with independent Rust references.
 The Python check parses the sources and expects exactly one intentional syntax
-error; it executes none of them. Actual sandbox verdict checks belong to later
-issues. Keep private problem data outside sandbox mounts and public API output.
+error. See the [native verification commands](docs/setup/phase-2.md) for
+actual sandbox verdicts. Keep private problem data outside sandbox mounts and public API output.
 
 ## Configuration
 

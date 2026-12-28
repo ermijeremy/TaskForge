@@ -1,9 +1,8 @@
 # Phase 2 — Durable API and Single Worker
 
-**Status** — Section 1.1 is complete. The [persistence guide](docs/persistence.md)
-records the migration, immutable seed and query checks.
-Section 1.3 is complete with an [admission guide](docs/admission.md).
-Section 1.2 is complete. See the [API guide](docs/api.md). The [single worker](docs/worker.md) implements section 1.4. Deployment verification is next.
+**Complete on the supported Linux host.** See the [verification matrix](docs/setup/phase-2-verification.md)
+and [deployment guide](docs/setup/phase-2.md). Automatic recovery from an
+ungraceful worker exit remains a Phase 3 goal.
 
 **Depends on:** All exit checks in [Phase 1](phase_1.md).
 
@@ -121,9 +120,9 @@ Integration tests must query the real database to verify atomicity and persisted
 - [x] Acceptance commits a submission and job together before returning 202.
 - [x] The worker evaluates committed jobs independently of the API.
 - [x] Results and job terminal state publish together.
-- [ ] Request size, unfinished capacity, and output/diagnostics are bounded.
-- [ ] Persistence, concurrency, validation, and rollback tests pass.
-- [ ] Setup reproduces the flow on the supported Linux host.
+- [x] Request size, unfinished capacity, and output/diagnostics are bounded.
+- [x] Persistence, concurrency, validation, and rollback tests pass.
+- [x] Setup reproduces the flow on the supported Linux host.
 - [x] Documentation states that ungraceful worker recovery is not implemented yet.
 
 ## 4. Explicitly Deferred
