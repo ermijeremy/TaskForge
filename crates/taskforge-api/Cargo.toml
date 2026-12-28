@@ -1,0 +1,31 @@
+[package]
+name = "taskforge-api"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+axum = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+taskforge-db.workspace = true
+taskforge-execution.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+
+[features]
+postgres-tests = []
+
+[[test]]
+name = "http"
+required-features = ["postgres-tests"]
+
+[lints]
+workspace = true

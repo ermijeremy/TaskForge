@@ -77,6 +77,14 @@ impl DatabaseConfig {
         })
     }
 
+    /// Allow liveness and readiness probes while PostgreSQL starts.
+    pub fn lazy_pool(self) -> PgPool {
+        PgPoolOptions::new()
+            .max_connections(self.max_connections)
+            .acquire_timeout(ACQUIRE_TIMEOUT)
+            .connect_lazy_with(self.options)
+    }
+
     pub async fn connect(self) -> Result<PgPool, DbError> {
         PgPoolOptions::new()
             .max_connections(self.max_connections)
@@ -124,6 +132,26 @@ pub async fn load_problem(conn: &mut PgConnection, id: &str) -> Result<Option<Pr
             Problem::from_json(&bytes).map_err(|_| DbError::InvalidProblem)
         })
         .transpose()
+}
+
+/// Reject missing, dirty, edited or unexpected versions before serving work.
+pub async fn check_schema(pool: &PgPool) -> Result<(), DbError> {
+    let rows: Vec<(i64, bool, Vec<u8>)> =
+        sqlx::query_as("SELECT version, success, checksum FROM _sqlx_migrations ORDER BY version")
+            .fetch_all(pool)
+            .await
+            .map_err(|_| DbError::Unavailable)?;
+    if rows.len() != MIGRATOR.iter().count()
+        || rows
+            .iter()
+            .zip(MIGRATOR.iter())
+            .any(|((version, ok, checksum), m)| {
+                !ok || *version != m.version || checksum.as_slice() != m.checksum.as_ref()
+            })
+    {
+        return Err(DbError::Migration);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

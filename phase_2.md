@@ -3,7 +3,7 @@
 **Status** — Section 1.1 is complete. The [persistence guide](docs/persistence.md)
 records the migration, immutable seed and query checks.
 Section 1.3 is complete with an [admission guide](docs/admission.md).
-HTTP, worker execution and deployment are planned.
+Section 1.2 is complete. See the [API guide](docs/api.md). Worker execution and deployment are planned.
 
 **Depends on:** All exit checks in [Phase 1](phase_1.md).
 
@@ -117,8 +117,8 @@ Integration tests must query the real database to verify atomicity and persisted
 ## 3. Exit Criteria
 
 - [x] Migrations and seed command reproduce the schema and three problems.
-- [ ] All routes and the error contract are documented with example requests.
-- [ ] Acceptance commits a submission and job together before returning 202.
+- [x] All routes and the error contract are documented with example requests.
+- [x] Acceptance commits a submission and job together before returning 202.
 - [ ] The worker evaluates committed jobs independently of the API.
 - [ ] Results and job terminal state publish together.
 - [ ] Request size, unfinished capacity, and output/diagnostics are bounded.
