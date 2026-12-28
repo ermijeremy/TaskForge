@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/taskforge-execution", "crates/judge-local", "crates/taskforge-db", "crates/taskforge-api"]
+members = ["crates/taskforge-execution", "crates/judge-local", "crates/taskforge-db", "crates/taskforge-api", "crates/taskforge-worker"]
 resolver = "3"
 
 [workspace.package]

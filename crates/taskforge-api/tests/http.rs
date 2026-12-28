@@ -143,7 +143,7 @@ async fn bad_requests_and_exact_boundaries(pool: PgPool) {
 #[sqlx::test(migrator = "taskforge_db::MIGRATOR")]
 async fn mismatch_or_outage_never_acknowledges(pool: PgPool) {
     let api = app(&pool).await;
-    sqlx::query("UPDATE _sqlx_migrations SET version=99")
+    sqlx::query("UPDATE _sqlx_migrations SET version=version+99")
         .execute(&pool)
         .await
         .unwrap();
