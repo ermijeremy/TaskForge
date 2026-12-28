@@ -97,6 +97,7 @@ def check_worker(base, log):
         assert retry and retry["result"] is None
     clean()
     print("Native cancellation and shutdown passed")
+    return cancel
 
 
 def main():

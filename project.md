@@ -18,7 +18,7 @@ This is a medium-sized systems project when all four phases are included. Each p
 - A fixed, ordered test suite for each problem.
 - Python 3 submissions only; Rust implements the judge itself.
 - Problem retrieval, submission creation, and submission status APIs.
-- PostgreSQL storage for problems, test cases, submissions, jobs, and eventually attempts.
+- PostgreSQL storage for problems, test cases, submissions, jobs, and attempts.
 - Independent API and worker processes in one repository.
 - A configurable number of execution slots per worker.
 - At least two independent workers in the reliability demonstration.
@@ -58,8 +58,8 @@ flowchart LR
     API --> DB[(PostgreSQL)]
     W1[Worker process A] <--> DB
     W2[Worker process B] <--> DB
-    W1 --> S1[Isolated Python execution]
-    W2 --> S2[Isolated Python execution]
+    W1 --> T1[Trusted supervisor per attempt] --> S1[Isolated Python execution]
+    W2 --> T2[Trusted supervisor per attempt] --> S2[Isolated Python execution]
 ```
 
 ### API
@@ -130,11 +130,11 @@ queued -> running -> completed
 
 `completed` includes Accepted, Wrong Answer, and all other user-code verdicts. `failed` publishes Internal Judge Error. `queued` and `running` have no final verdict. Publishing a result and moving the job to a terminal state occur in one transaction.
 
-Phase 2 provides only the first execution attempt; automatic crash recovery is introduced in Phase 3. Intermediate demonstrations must state that limitation.
+Each worker reserves a sandbox ID before claiming. A trusted process owns the runner and cancels it when the worker pipe closes. Worker maintenance scans expire abandoned attempts even if every local slot is occupied. See [ownership and migration](docs/ownership.md) and [worker operation](docs/worker.md).
 
 ## 7. Reliability and Capacity Guarantees
 
-These are acceptance criteria for the completed MVP, not claims about software that already exists:
+The [supported-host verification](docs/setup/phase-3-verification.md) exercises the following guarantees and limitations.
 
 1. A `202 Accepted` response means the submission and job have committed. Durability assumes the database and its configured storage remain intact; host/storage disaster recovery is outside scope.
 2. Work may execute more than once following a failure. Do not promise exactly-once execution.
@@ -172,7 +172,8 @@ The setup, completed exercises and remaining limitations are linked from the
 [Phase 1 plan](phase_1.md). Phase 2 is complete on the supported Linux host.
 See [the durability verification matrix](docs/setup/phase-2-verification.md)
 and [deployment commands](docs/setup/phase-2.md).
-Phases 3–4 remain planned.
+Phase 3 completes the local backend MVP. The [reliability matrix](docs/setup/phase-3-verification.md)
+records the observed recovery and concurrency results. Phase 4 remains planned.
 
 ## 10. Portfolio Deliverables
 

@@ -10,7 +10,8 @@ import tempfile
 import threading
 from pathlib import Path
 
-from verify_worker import check_worker, clean, request, service, state, submit, wait_for
+from verify_worker import check_worker, clean, request, service, state, wait_for
+from verify_reliability import check_publication, reliability
 
 PROJECT = "tf-test-" + secrets.token_hex(8)
 COMPOSE = ["docker", "compose", "--env-file", "/dev/null", "-f", "compose.yaml", "-p", PROJECT]
@@ -86,37 +87,7 @@ def check_restart(base, paths):
     print("Queued IDs survived API restart and DB recreation. Outage rejected admission.")
 
 
-def check_crash(base, log):
-    # Hold the private test read during evaluation setup. Kill after committed
-    # claim, before spawning a sandbox process. Avoid leaving orphaned boxes.
-    path = submit(base, "sum_two_accepted")
-    with subprocess.Popen([*COMPOSE, "exec", "-T", "db", "psql", "-XAt", "-U", "postgres",
-                           "-d", "taskforge", "-v", "ON_ERROR_STOP=1"],
-                          stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True) as blocker:
-        blocker.stdin.write("BEGIN; SET LOCAL idle_in_transaction_session_timeout='60s'; "
-                            "LOCK TABLE test_cases IN ACCESS EXCLUSIVE MODE;\n")
-        blocker.stdin.flush()
-        wait_for(lambda: sql("SELECT count(*) FROM pg_locks WHERE relation='test_cases'::regclass "
-                             "AND mode='AccessExclusiveLock' AND granted") == "1", 10)
-        with tempfile.TemporaryDirectory() as tmp:
-            with service("worker", log, TMPDIR=tmp) as worker:
-                wait_for(lambda: state(base, path, "running"))
-                worker.kill()
-                assert worker.wait(timeout=5) == -9
-        blocker.stdin.write("ROLLBACK;\n")
-        blocker.stdin.close()
-        assert blocker.wait(timeout=10) == 0
-    with service("worker", log, TASKFORGE_POLL_MS="100"):
-        probe = submit(base, "sum_two_accepted")
-        wait_for(lambda: state(base, probe, "completed"))
-        stuck = state(base, path, "running")
-        assert stuck and stuck["result"] is None
-        assert sql("SELECT count(*) FROM jobs WHERE state='running' AND attempt_count=1") == "1"
-    clean()
-    print("SIGKILL during evaluation setup left one running job after restart, as expected")
-
-
-def verify(native):
+def verify(native, phase3):
     db_port, port, second = ports()
     password = secrets.token_hex(24)
     base = "http://127.0.0.1:" + port
@@ -127,6 +98,8 @@ def verify(native):
                       TASKFORGE_SOURCE_BYTES="65536", TASKFORGE_BODY_BYTES="98304",
                       TASKFORGE_RETRY_SECONDS="2", TASKFORGE_POLL_MS="100",
                       TASKFORGE_DRAIN_MS="5000", COMPOSE_IGNORE_ORPHANS="true",
+                      TASKFORGE_LEASE_MS="1800", TASKFORGE_HEARTBEAT_MS="400",
+                      TASKFORGE_SCAN_MS="150", TASKFORGE_SLOTS="1", TASKFORGE_ATTEMPT_MS="20000",
                       DATABASE_URL=f"postgres://postgres:{password}@127.0.0.1:{db_port}/taskforge")
     compose("up", "-d", "--wait", "db")
     for command in ("migrate", "seed", "seed"):
@@ -148,9 +121,17 @@ def verify(native):
                     assert wait_for(lambda: state(base, path, "completed"))["result"]["verdict"] == "accepted"
             assert worker.returncode == 0
             assert sql("SELECT count(*) FROM jobs WHERE state='completed'") == str(LIMIT)
-            check_worker(base, log)
+            cancelled = check_worker(base, log)
             assert sql("SELECT count(*) FROM job_attempts WHERE outcome='shutdown' AND error_code='cancelled'") == "1"
-            check_crash(base, log)
+            check_publication(base, log, sql, COMPOSE, cancelled)
+            if phase3:
+                # Both APIs must enforce the same limit. Stop the Compose API
+                # before starting the larger shared-workload scenario.
+                compose("stop", "api")
+                with service("api", log, TASKFORGE_BIND=other, TASKFORGE_ADMISSION_LIMIT="8"):
+                    host = "http://" + other
+                    wait_for(lambda: request(host, "/health/ready")[0] == 200)
+                    paused = reliability(host, log, sql, compose)
         else:
             print("SKIPPED native Isolate, shutdown and crash checks. Use --native on a provisioned host.")
         log.seek(0)
@@ -163,13 +144,27 @@ def verify(native):
         assert any(e.get("error") == "capacity" and e.get("request_id") for e in events)
         if native:
             assert any(e["event"] == "completed" and e["submission_id"] and e["job_id"] for e in events)
+        if phase3:
+            lifecycle = {e["event"] for e in events}
+            assert {"lease_renewed", "database_restored", "retry_scheduled", "expiry_requeued",
+                    "worker_ready", "worker_stopped"} <= lifecycle
+            assert lifecycle.intersection({"expiry_failed", "failed"})
+            assert any(e["event"] == "lease_lost" and e["submission_id"] == paused
+                       and e["attempt_number"] == 1 for e in events)
+            for event in events:
+                if event["event"] in {"claimed", "lease_renewed", "lease_lost", "expiry_requeued"}:
+                    assert all(event[k] for k in ("worker_id", "job_id", "submission_id",
+                                                  "attempt_token", "attempt_number"))
     print("Structured lifecycle logs and privacy checks passed")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--native", action="store_true")
+    parser.add_argument("--phase-3", action="store_true", help="include native multi-worker recovery tests")
     args = parser.parse_args()
+    if args.phase_3:
+        args.native = True
     if not __debug__:
         raise SystemExit("Run without Python optimization so assertions execute")
     if args.native and not os.environ.get("TASKFORGE_REAL_CONFIG"):
@@ -177,7 +172,7 @@ if __name__ == "__main__":
     os.chdir(Path(__file__).resolve().parents[1])
     subprocess.run(["cargo", "build", "--locked", "--workspace"], check=True)
     try:
-        verify(args.native)
+        verify(args.native, args.phase_3)
     finally:
         compose("down", "--volumes", "--rmi", "local")
-    print("Phase 2 verification passed")
+    print("Phase 3 verification passed" if args.phase_3 else "Phase 2 verification passed")

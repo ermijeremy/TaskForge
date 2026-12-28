@@ -1,8 +1,8 @@
 # TaskForge
 
 A backend project exploring reliable, resource-bounded online code judging.
-See [project.md](project.md) for the design and the [Phase 2 plan](phase_2.md)
-for the durable submission workflow.
+See [project.md](project.md) for the design and [Phase 3](phase_3.md) for the
+shared queue and worker recovery model.
 
 ## Current scope
 
@@ -23,6 +23,17 @@ migrations, immutable seeding, validated reads and integration tests.
 The [admission guide](docs/admission.md) covers atomic acceptance and
 backlog limits. The [HTTP API](docs/api.md) accepts and tracks submissions.
 The [native worker](docs/worker.md) judges committed jobs through Isolate.
+
+**Phase 3 is complete.** The local backend MVP supports multiple independent
+workers, bounded execution slots and automatic recovery. See [attempt
+ownership](docs/ownership.md), [worker configuration](docs/worker.md) and
+[the failure tests and measured recovery](docs/setup/phase-3-verification.md).
+On a provisioned host with four idle IDs, run the full database, HTTP and
+worker verification with
+
+```sh
+TASKFORGE_REAL_CONFIG="$PWD/examples/judge.local.json" python3 -B tools/verify-phase-2.py --phase-3
+```
 
 Start with the [CLI guide](docs/judge-local-cli.md),
 [native setup](docs/setup/linux-isolate.md), and
@@ -51,7 +62,7 @@ crates/
   taskforge-execution/   configuration, fixtures, contracts, sandbox lifecycle, supervision, ordered evaluation
   taskforge-db/         migrations, problem imports and atomic admission
   taskforge-api/        HTTP and public result projection
-  taskforge-worker/     single-slot claim, execution and terminal publication
+  taskforge-worker/     leases, bounded supervision, recovery and publication
   judge-local/          judging, configuration/readiness commands and JSON reporting
 fixtures/
   problems/             three versioned JSON problem definitions
