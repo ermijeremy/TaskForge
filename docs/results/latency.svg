@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 776" role="img">
+<title>Where did submissions spend time?</title><desc>Median first queue wait and evaluation duration, measured separately in each workload</desc>
+<rect width="100%" height="100%" rx="12" fill="#f6f8fb"/>
+<g font-family="system-ui, sans-serif" fill="#15253c">
+<text x="28" y="39" font-size="24" font-weight="bold">Where did submissions spend time?</text>
+<text x="28" y="66" font-size="15">Median first queue wait and evaluation duration, measured separately in each workload</text>
+<rect x="28" y="87" width="16" height="16" rx="3" fill="#04786e"/>
+<text x="53" y="100" font-size="15">Waiting for first claim</text>
+<rect x="273" y="87" width="16" height="16" rx="3" fill="#5463bc"/>
+<text x="298" y="100" font-size="15">Runner and cleanup</text>
+<text x="28" y="155" font-size="16" font-weight="600">SHORT   1 × 1</text>
+<rect x="195" y="125" width="161.9" height="21" rx="3" fill="#04786e"/>
+<text x="366.9" y="141" font-size="15">3,427 ms</text>
+<rect x="195" y="151" width="21.0" height="21" rx="3" fill="#5463bc"/>
+<text x="226.0" y="167" font-size="15">444 ms</text>
+<text x="28" y="234" font-size="16" font-weight="600">CPU   1 × 1</text>
+<rect x="195" y="204" width="525.0" height="21" rx="3" fill="#04786e"/>
+<text x="730.0" y="220" font-size="15">11,115 ms</text>
+<rect x="195" y="230" width="72.0" height="21" rx="3" fill="#5463bc"/>
+<text x="277.0" y="246" font-size="15">1,525 ms</text>
+<text x="28" y="313" font-size="16" font-weight="600">SHORT   1 × 2</text>
+<rect x="195" y="283" width="70.3" height="21" rx="3" fill="#04786e"/>
+<text x="275.3" y="299" font-size="15">1,489 ms</text>
+<rect x="195" y="309" width="21.1" height="21" rx="3" fill="#5463bc"/>
+<text x="226.1" y="325" font-size="15">446 ms</text>
+<text x="28" y="392" font-size="16" font-weight="600">CPU   1 × 2</text>
+<rect x="195" y="362" width="227.1" height="21" rx="3" fill="#04786e"/>
+<text x="432.1" y="378" font-size="15">4,807 ms</text>
+<rect x="195" y="388" width="72.0" height="21" rx="3" fill="#5463bc"/>
+<text x="277.0" y="404" font-size="15">1,524 ms</text>
+<text x="28" y="471" font-size="16" font-weight="600">SHORT   2 × 1</text>
+<rect x="195" y="441" width="73.8" height="21" rx="3" fill="#04786e"/>
+<text x="278.8" y="457" font-size="15">1,563 ms</text>
+<rect x="195" y="467" width="21.0" height="21" rx="3" fill="#5463bc"/>
+<text x="226.0" y="483" font-size="15">444 ms</text>
+<text x="28" y="550" font-size="16" font-weight="600">CPU   2 × 1</text>
+<rect x="195" y="520" width="224.1" height="21" rx="3" fill="#04786e"/>
+<text x="429.1" y="536" font-size="15">4,744 ms</text>
+<rect x="195" y="546" width="72.1" height="21" rx="3" fill="#5463bc"/>
+<text x="277.1" y="562" font-size="15">1,526 ms</text>
+<text x="28" y="629" font-size="16" font-weight="600">SHORT   2 × 2</text>
+<rect x="195" y="599" width="30.5" height="21" rx="3" fill="#04786e"/>
+<text x="235.5" y="615" font-size="15">646 ms</text>
+<rect x="195" y="625" width="21.3" height="21" rx="3" fill="#5463bc"/>
+<text x="226.3" y="641" font-size="15">450 ms</text>
+<text x="28" y="708" font-size="16" font-weight="600">CPU   2 × 2</text>
+<rect x="195" y="678" width="83.4" height="21" rx="3" fill="#04786e"/>
+<text x="288.4" y="694" font-size="15">1,766 ms</text>
+<rect x="195" y="704" width="74.5" height="21" rx="3" fill="#5463bc"/>
+<text x="279.5" y="720" font-size="15">1,578 ms</text>
+</g></svg>

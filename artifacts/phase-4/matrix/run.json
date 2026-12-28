@@ -1,0 +1,37 @@
+{
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+    "logical_cpus": 22,
+    "available_cpus": 22,
+    "mem_kib": 15950920,
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "os": "Fedora Linux 44 (Workstation Edition)",
+    "rust": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "python": "3.14.10",
+    "docker": "Docker version 29.9.3, build 5457199",
+    "isolate": "The process isolator 2.7",
+    "postgres": {
+      "fsync": "on",
+      "max_connections": "100",
+      "server_version": "17.12",
+      "shared_buffers": "128MB",
+      "synchronous_commit": "on"
+    },
+    "image": "postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
+    "revision": "5cecd06f408d281ce8448e4016b3aa4cadce1e7c",
+    "recorded_utc": "2026-12-28T10:00:04.265795+00:00"
+  },
+  "plan": {
+    "action": "matrix",
+    "batch": 16,
+    "warmup": 2,
+    "deadline": 120.0
+  },
+  "config": {
+    "cpu_time_ms": 1000,
+    "wall_time_ms": 3000,
+    "memory_bytes": 134217728,
+    "output_bytes": 1048576,
+    "processes": 1
+  }
+}

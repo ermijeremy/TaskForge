@@ -173,7 +173,8 @@ The setup, completed exercises and remaining limitations are linked from the
 See [the durability verification matrix](docs/setup/phase-2-verification.md)
 and [deployment commands](docs/setup/phase-2.md).
 Phase 3 completes the local backend MVP. The [reliability matrix](docs/setup/phase-3-verification.md)
-records the observed recovery and concurrency results. Phase 4 remains planned.
+records the observed recovery and concurrency results. Phase 4 is complete. The [benchmark report](docs/benchmarks.md) links the raw observations, charts, commands and limitations.
+See [the architecture](docs/architecture.md) and [engineering decisions](docs/decisions.md) for the implemented system.
 
 ## 10. Portfolio Deliverables
 

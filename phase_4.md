@@ -1,6 +1,9 @@
 # Phase 4 — Measurements and Portfolio Demonstration
 
-**In progress.** [JSON metrics](docs/metrics.md) and [workloads and demos](docs/workloads.md) are implemented.
+**Complete on the supported Linux host.** Read the [measured report](docs/benchmarks.md),
+[raw observations](artifacts/phase-4), [metrics guide](docs/metrics.md) and
+[demo commands](docs/workloads.md). The comparison used 48 measured samples per
+workload and configuration. Tail estimates are exploratory.
 
 **Depends on:** All exit checks in [Phase 3](phase_3.md).
 
@@ -134,13 +137,13 @@ Keep the portfolio claims specific to evidence. Describe implemented recovery an
 
 ## 3. Exit Criteria
 
-- [ ] API/worker metrics and reproducible load scripts exist.
-- [ ] Baseline and capacity comparisons have actual recorded results and raw artifacts.
-- [ ] The report separates API latency, queue delay, evaluation time, and end-to-end latency.
-- [ ] Crash recovery, stale-result rejection, overload, and retry exhaustion are demonstrated.
-- [ ] Bottlenecks and any justified improvement are explained with evidence.
-- [ ] Setup and portfolio documentation reproduce the result without a frontend.
-- [ ] Performance and reliability claims match what was measured.
+- [x] API/worker metrics and reproducible load scripts exist.
+- [x] Baseline and capacity comparisons have actual recorded results and raw artifacts.
+- [x] The report separates API latency, queue delay, evaluation time, and end-to-end latency.
+- [x] Crash recovery, stale-result rejection, overload, and retry exhaustion are demonstrated.
+- [x] Bottlenecks and any justified improvement are explained with evidence.
+- [x] Setup and portfolio documentation reproduce the result without a frontend.
+- [x] Performance and reliability claims match what was measured.
 
 ## 4. Optional Work After Completion
 

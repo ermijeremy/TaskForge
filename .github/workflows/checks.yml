@@ -23,6 +23,10 @@ jobs:
           cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
           python3 tools/check-python-fixtures.py
           python3 -B tools/test_load.py
+      - name: Reconcile saved benchmark evidence and reproduce figures
+        run: |
+          python3 -B tools/report.py artifacts/phase-4 "$RUNNER_TEMP/results"
+          diff -ru docs/results "$RUNNER_TEMP/results"
       - name: Test workspace, PostgreSQL and HTTP with stopped workers
         run: python3 -B tools/verify-phase-2.py
       - name: Report native coverage

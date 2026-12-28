@@ -1,0 +1,253 @@
+{
+  "crash": {
+    "attempts": [
+      {
+        "submission_id": "fe7ca33f-2053-46c5-88ba-e650e24008c1",
+        "state": "completed",
+        "attempt_count": 2,
+        "verdict": "time_limit_exceeded",
+        "accepted_at": "2026-12-28T10:05:27.10274+00:00",
+        "first_started_at": "2026-12-28T10:05:27.189717+00:00",
+        "terminal_at": "2026-12-28T10:05:33.483044+00:00",
+        "worker_id": "a664481b-cac9-454a-a904-541cdba10091",
+        "attempt_number": 1,
+        "started_at": "2026-12-28T10:05:27.189717+00:00",
+        "ended_at": "2026-12-28T10:05:29.111335+00:00",
+        "outcome": "lease_expired",
+        "error_code": "lease_expired",
+        "evaluation_wall_ms": null,
+        "test_cpu_ms": null,
+        "test_wall_ms": null,
+        "peak_memory_bytes": null
+      },
+      {
+        "submission_id": "fe7ca33f-2053-46c5-88ba-e650e24008c1",
+        "state": "completed",
+        "attempt_count": 2,
+        "verdict": "time_limit_exceeded",
+        "accepted_at": "2026-12-28T10:05:27.10274+00:00",
+        "first_started_at": "2026-12-28T10:05:27.189717+00:00",
+        "terminal_at": "2026-12-28T10:05:33.483044+00:00",
+        "worker_id": "221d6c1f-b38e-4b63-bf2b-9a72affcfb86",
+        "attempt_number": 2,
+        "started_at": "2026-12-28T10:05:30.189928+00:00",
+        "ended_at": "2026-12-28T10:05:33.481024+00:00",
+        "outcome": "completed",
+        "error_code": null,
+        "evaluation_wall_ms": 3273,
+        "test_cpu_ms": 20,
+        "test_wall_ms": 3102,
+        "peak_memory_bytes": 4689920
+      }
+    ],
+    "lease": {
+      "worker_id": "a664481b-cac9-454a-a904-541cdba10091",
+      "attempt_count": 1,
+      "lease_expires_at": "2026-12-28T10:05:28.989717+00:00",
+      "attempt_deadline": "2026-12-28T10:06:27.189717+00:00"
+    },
+    "final": {
+      "id": "fe7ca33f-2053-46c5-88ba-e650e24008c1",
+      "problem_id": "sum-two-integers-v2",
+      "state": "completed",
+      "accepted_at": "2026-12-28T10:05:27.102740Z",
+      "first_started_at": "2026-12-28T10:05:27.189717Z",
+      "terminal_at": "2026-12-28T10:05:33.483044Z",
+      "result": {
+        "verdict": "time_limit_exceeded",
+        "passed_tests": 0,
+        "total_tests": 8,
+        "test_cpu_ms": 20,
+        "test_wall_ms": 3102,
+        "peak_memory_bytes": 4689920,
+        "evaluation_wall_ms": 3273
+      }
+    }
+  },
+  "stale": {
+    "attempts": [
+      {
+        "submission_id": "157a2bcc-ec57-4fa5-a2a2-68e070c652f7",
+        "state": "completed",
+        "attempt_count": 2,
+        "verdict": "accepted",
+        "accepted_at": "2026-12-28T10:05:33.867391+00:00",
+        "first_started_at": "2026-12-28T10:05:33.911874+00:00",
+        "terminal_at": "2026-12-28T10:05:37.658894+00:00",
+        "worker_id": "c864ca1a-214f-45fb-a6e6-617fa922118d",
+        "attempt_number": 1,
+        "started_at": "2026-12-28T10:05:33.911874+00:00",
+        "ended_at": "2026-12-28T10:05:36.093611+00:00",
+        "outcome": "lease_expired",
+        "error_code": "lease_expired",
+        "evaluation_wall_ms": null,
+        "test_cpu_ms": null,
+        "test_wall_ms": null,
+        "peak_memory_bytes": null
+      },
+      {
+        "submission_id": "157a2bcc-ec57-4fa5-a2a2-68e070c652f7",
+        "state": "completed",
+        "attempt_count": 2,
+        "verdict": "accepted",
+        "accepted_at": "2026-12-28T10:05:33.867391+00:00",
+        "first_started_at": "2026-12-28T10:05:33.911874+00:00",
+        "terminal_at": "2026-12-28T10:05:37.658894+00:00",
+        "worker_id": "5c3fc0f9-5494-4fd8-91e3-92ed973a5f12",
+        "attempt_number": 2,
+        "started_at": "2026-12-28T10:05:37.187366+00:00",
+        "ended_at": "2026-12-28T10:05:37.656377+00:00",
+        "outcome": "completed",
+        "error_code": null,
+        "evaluation_wall_ms": 444,
+        "test_cpu_ms": 168,
+        "test_wall_ms": 177,
+        "peak_memory_bytes": 5443584
+      }
+    ],
+    "lease": {
+      "worker_id": "c864ca1a-214f-45fb-a6e6-617fa922118d",
+      "attempt_count": 1,
+      "lease_expires_at": "2026-12-28T10:05:36.046758+00:00",
+      "attempt_deadline": "2026-12-28T10:06:33.911874+00:00"
+    },
+    "final": {
+      "id": "157a2bcc-ec57-4fa5-a2a2-68e070c652f7",
+      "problem_id": "sum-two-integers-v2",
+      "state": "completed",
+      "accepted_at": "2026-12-28T10:05:33.867391Z",
+      "first_started_at": "2026-12-28T10:05:33.911874Z",
+      "terminal_at": "2026-12-28T10:05:37.658894Z",
+      "result": {
+        "verdict": "accepted",
+        "passed_tests": 8,
+        "total_tests": 8,
+        "test_cpu_ms": 168,
+        "test_wall_ms": 177,
+        "peak_memory_bytes": 5443584,
+        "evaluation_wall_ms": 444
+      }
+    },
+    "paused_ms": 520,
+    "rejection_ms": 3879,
+    "rejection": "ownership"
+  },
+  "runtime": {
+    "attempts": [
+      {
+        "submission_id": "5c49ed45-507d-4948-8e30-30e7ccf5daad",
+        "state": "completed",
+        "attempt_count": 1,
+        "verdict": "runtime_error",
+        "accepted_at": "2026-12-28T10:05:37.892106+00:00",
+        "first_started_at": "2026-12-28T10:05:37.950441+00:00",
+        "terminal_at": "2026-12-28T10:05:38.392774+00:00",
+        "worker_id": "c864ca1a-214f-45fb-a6e6-617fa922118d",
+        "attempt_number": 1,
+        "started_at": "2026-12-28T10:05:37.950441+00:00",
+        "ended_at": "2026-12-28T10:05:38.390754+00:00",
+        "outcome": "completed",
+        "error_code": null,
+        "evaluation_wall_ms": 420,
+        "test_cpu_ms": 247,
+        "test_wall_ms": 250,
+        "peak_memory_bytes": 15052800
+      }
+    ],
+    "final": {
+      "id": "5c49ed45-507d-4948-8e30-30e7ccf5daad",
+      "problem_id": "sum-two-integers-v2",
+      "state": "completed",
+      "accepted_at": "2026-12-28T10:05:37.892106Z",
+      "first_started_at": "2026-12-28T10:05:37.950441Z",
+      "terminal_at": "2026-12-28T10:05:38.392774Z",
+      "result": {
+        "verdict": "runtime_error",
+        "passed_tests": 0,
+        "total_tests": 8,
+        "test_cpu_ms": 247,
+        "test_wall_ms": 250,
+        "peak_memory_bytes": 15052800,
+        "evaluation_wall_ms": 420
+      }
+    }
+  },
+  "exhausted": {
+    "attempts": [
+      {
+        "submission_id": "d02c5653-a007-4076-bdd3-690c9ecbdba4",
+        "state": "failed",
+        "attempt_count": 3,
+        "verdict": "internal_judge_error",
+        "accepted_at": "2026-12-28T10:05:38.646914+00:00",
+        "first_started_at": "2026-12-28T10:05:38.730594+00:00",
+        "terminal_at": "2026-12-28T10:05:41.868044+00:00",
+        "worker_id": "c864ca1a-214f-45fb-a6e6-617fa922118d",
+        "attempt_number": 1,
+        "started_at": "2026-12-28T10:05:38.730594+00:00",
+        "ended_at": "2026-12-28T10:05:38.739913+00:00",
+        "outcome": "infrastructure_error",
+        "error_code": "invalid_configuration",
+        "evaluation_wall_ms": null,
+        "test_cpu_ms": null,
+        "test_wall_ms": null,
+        "peak_memory_bytes": null
+      },
+      {
+        "submission_id": "d02c5653-a007-4076-bdd3-690c9ecbdba4",
+        "state": "failed",
+        "attempt_count": 3,
+        "verdict": "internal_judge_error",
+        "accepted_at": "2026-12-28T10:05:38.646914+00:00",
+        "first_started_at": "2026-12-28T10:05:38.730594+00:00",
+        "terminal_at": "2026-12-28T10:05:41.868044+00:00",
+        "worker_id": "c864ca1a-214f-45fb-a6e6-617fa922118d",
+        "attempt_number": 2,
+        "started_at": "2026-12-28T10:05:39.745898+00:00",
+        "ended_at": "2026-12-28T10:05:39.758558+00:00",
+        "outcome": "infrastructure_error",
+        "error_code": "invalid_configuration",
+        "evaluation_wall_ms": null,
+        "test_cpu_ms": null,
+        "test_wall_ms": null,
+        "peak_memory_bytes": null
+      },
+      {
+        "submission_id": "d02c5653-a007-4076-bdd3-690c9ecbdba4",
+        "state": "failed",
+        "attempt_count": 3,
+        "verdict": "internal_judge_error",
+        "accepted_at": "2026-12-28T10:05:38.646914+00:00",
+        "first_started_at": "2026-12-28T10:05:38.730594+00:00",
+        "terminal_at": "2026-12-28T10:05:41.868044+00:00",
+        "worker_id": "5c3fc0f9-5494-4fd8-91e3-92ed973a5f12",
+        "attempt_number": 3,
+        "started_at": "2026-12-28T10:05:41.847884+00:00",
+        "ended_at": "2026-12-28T10:05:41.866304+00:00",
+        "outcome": "infrastructure_error",
+        "error_code": "invalid_configuration",
+        "evaluation_wall_ms": null,
+        "test_cpu_ms": null,
+        "test_wall_ms": null,
+        "peak_memory_bytes": null
+      }
+    ],
+    "final": {
+      "id": "d02c5653-a007-4076-bdd3-690c9ecbdba4",
+      "problem_id": "sum-two-integers-v2",
+      "state": "failed",
+      "accepted_at": "2026-12-28T10:05:38.646914Z",
+      "first_started_at": "2026-12-28T10:05:38.730594Z",
+      "terminal_at": "2026-12-28T10:05:41.868044Z",
+      "result": {
+        "verdict": "internal_judge_error",
+        "passed_tests": null,
+        "total_tests": null,
+        "test_cpu_ms": null,
+        "test_wall_ms": null,
+        "peak_memory_bytes": null,
+        "evaluation_wall_ms": null
+      }
+    }
+  }
+}
