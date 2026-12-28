@@ -111,6 +111,27 @@ pub fn check_readiness(config: &ExecutionConfig) -> Result<ReadinessReport, Read
     // Lock all IDs before initializing any, so a partially occupied range causes
     // no sandbox changes. Never unlink lock files: doing so breaks file locks.
     let _locks = lock_range(config)?;
+    // Every configured box lock is now held. Reconcile leftovers from a
+    // previous stop only within this range, never an active or quarantined ID.
+    for id in config.sandbox().box_id_start..=config.sandbox().box_id_end {
+        if config
+            .sandbox()
+            .lock_directory
+            .join(format!("box-{id}.quarantine"))
+            .try_exists()?
+        {
+            return Err(ReadinessError::Prerequisite(
+                "sandbox slot is quarantined".into(),
+            ));
+        }
+        if cgroup_root.join(format!("box-{id}")).try_exists()?
+            || Path::new("/var/local/lib/isolate")
+                .join(id.to_string())
+                .try_exists()?
+        {
+            cleanup(config, id)?;
+        }
+    }
     let mut checked_box_ids = Vec::new();
     let mut smoke_metadata = String::new();
     for id in config.sandbox().box_id_start..=config.sandbox().box_id_end {

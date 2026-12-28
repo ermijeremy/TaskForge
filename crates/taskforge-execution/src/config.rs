@@ -75,6 +75,16 @@ impl ExecutionConfig {
         settings.validate(base)
     }
 
+    /// Restrict an already validated supervisor to one ID in its dedicated range.
+    pub fn for_box(mut self, id: u16) -> Result<Self, ConfigError> {
+        if !(self.sandbox.box_id_start..=self.sandbox.box_id_end).contains(&id) {
+            return Err(ConfigError::SandboxRange);
+        }
+        self.sandbox.box_id_start = id;
+        self.sandbox.box_id_end = id;
+        Ok(self)
+    }
+
     pub fn limits(&self) -> &ExecutionLimits {
         &self.limits
     }
