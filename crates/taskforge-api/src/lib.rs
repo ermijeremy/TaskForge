@@ -1,4 +1,5 @@
 //! Public HTTP boundary. No runner or sandbox initialization in this process.
+mod metrics;
 mod status;
 
 use axum::{
@@ -88,12 +89,15 @@ impl Settings {
 
 #[derive(Clone)]
 struct App {
+    metrics: std::sync::Arc<metrics::Metrics>,
     pool: PgPool,
     settings: Settings,
 }
 
 pub fn router(pool: PgPool, settings: Settings) -> Router {
+    let metrics = std::sync::Arc::new(metrics::Metrics::default());
     Router::new()
+        .route("/metrics", get(metrics::snapshot))
         .route("/health/live", get(async || Json(json!({"status":"live"}))))
         .route("/health/ready", get(ready))
         .route("/problems", get(list))
@@ -105,8 +109,12 @@ pub fn router(pool: PgPool, settings: Settings) -> Router {
             ApiError(Code::METHOD_NOT_ALLOWED, "method", "Unsupported method")
         })
         .layer(DefaultBodyLimit::max(settings.body_bytes))
-        .layer(middleware::from_fn(observe))
-        .with_state(App { pool, settings })
+        .layer(middleware::from_fn_with_state(metrics.clone(), observe))
+        .with_state(App {
+            metrics,
+            pool,
+            settings,
+        })
 }
 
 struct ApiError(Code, &'static str, &'static str);
@@ -148,16 +156,28 @@ impl From<sqlx::Error> for ApiError {
     }
 }
 
-async fn observe(request: Request, next: Next) -> Response {
+async fn observe(
+    State(metrics): State<std::sync::Arc<metrics::Metrics>>,
+    request: Request,
+    next: Next,
+) -> Response {
     let start = Instant::now();
     let id = Uuid::new_v4();
     let route = request
         .extensions()
         .get::<MatchedPath>()
         .map(|p| p.as_str().to_owned());
+    let submission = route.as_deref() == Some("/submissions") && request.method() == "POST";
     let mut response = tokio::time::timeout(Duration::from_secs(12), next.run(request))
         .await
         .unwrap_or_else(|_| unavailable().into_response());
+    if submission {
+        metrics.record(
+            response.status() == Code::ACCEPTED,
+            response.extensions().get::<Category>().map(|c| c.0),
+            start.elapsed(),
+        );
+    }
     let ids = response.extensions().get::<Identifiers>();
     println!(
         "{}",

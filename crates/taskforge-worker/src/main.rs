@@ -1,3 +1,4 @@
+mod metrics;
 mod settings;
 mod supervisor;
 
@@ -7,7 +8,7 @@ use sqlx::PgPool;
 use std::{env, process::ExitCode, time::Duration};
 use taskforge_db::{DatabaseConfig, DbError, check_schema};
 use taskforge_execution::{ExecutionConfig, InfrastructureReason as Reason};
-use taskforge_worker::{Attempt, Claim, Transition, infrastructure, recover_one};
+use taskforge_worker::{Attempt, Claim, Transition, infrastructure, recover_observed};
 use tokio::{
     signal::unix::{SignalKind, signal},
     sync::{oneshot, watch},
@@ -100,12 +101,14 @@ async fn execute(
     job: Claim,
     start: Instant,
     control: watch::Sender<Mode>,
+    metrics: metrics::Metrics,
 ) -> u16 {
     let a = job.attempt;
     let worker = a.worker_id;
     let (cancel, mut rx) = oneshot::channel();
     let deadline = start + settings.policy.deadline;
     let mut total = None;
+    let mut runner_start = None;
     let mut lost = false;
     let outcome = {
         let work = async {
@@ -125,6 +128,7 @@ async fn execute(
                 }
             };
             total = Some(problem.test_cases().len() as i32);
+            runner_start = Some(Instant::now());
             supervisor::evaluate(
                 id,
                 job.source(),
@@ -156,6 +160,21 @@ async fn execute(
             }
         }
     };
+    let elapsed = runner_start.map(|t| t.elapsed());
+    metrics.update(|counts| {
+        if let Some(time) = elapsed {
+            counts.evaluation_ms.observe(time.as_secs_f64() * 1000.);
+        }
+        if let Ok(result) = &outcome {
+            let usage = result.fields().resources;
+            if let Some(ms) = usage.cpu_time_ms {
+                counts.test_cpu_ms.observe(ms as f64);
+            }
+            if let Some(ms) = usage.wall_time_ms {
+                counts.test_wall_ms.observe(ms as f64);
+            }
+        }
+    });
     if lost || *control.borrow() == Mode::Offline {
         log(
             "lease_lost",
@@ -168,18 +187,29 @@ async fn execute(
     }
     let reason = outcome.as_ref().err().map(|e| json!(e.reason_code()));
     let category = reason.as_ref().and_then(|r| r.as_str());
-    match a.publish(&pool, &outcome, total, start.elapsed()).await {
-        Ok(transition) => log(
-            match transition {
-                Transition::Completed => "completed",
-                Transition::Requeued => "retry_scheduled",
-                Transition::Failed => "failed",
-            },
-            worker,
-            Some(a),
-            start,
-            category,
-        ),
+    match a.publish_observed(&pool, &outcome, total, elapsed).await {
+        Ok((transition, latency)) => {
+            metrics.update(|counts| {
+                counts.finish(transition, latency);
+                if outcome
+                    .as_ref()
+                    .is_err_and(|e| e.reason_code() != Reason::Cancelled)
+                {
+                    counts.infrastructure_errors += 1;
+                }
+            });
+            log(
+                match transition {
+                    Transition::Completed => "completed",
+                    Transition::Requeued => "retry_scheduled",
+                    Transition::Failed => "failed",
+                },
+                worker,
+                Some(a),
+                start,
+                category,
+            )
+        }
         Err(DbError::LostOwnership) => log("lease_lost", worker, Some(a), start, Some("ownership")),
         Err(_) => {
             offline(&control);
@@ -223,6 +253,7 @@ async fn serve(config: ExecutionConfig, settings: Settings) -> Result<(), &'stat
         .map_err(|_| "readiness_task")?
         .map_err(|_| "sandbox_unavailable")?;
     drop(supervisors);
+    let metrics = metrics::Metrics::listen(*range.start(), settings.slots).await?;
     let (control, _) = watch::channel(Mode::Online);
     let stop = control.clone();
     let signals = tokio::spawn(async move {
@@ -248,6 +279,7 @@ async fn serve(config: ExecutionConfig, settings: Settings) -> Result<(), &'stat
             _=rx.changed()=>continue,
             joined=jobs.join_next(),if !jobs.is_empty()=>{
                 idle.push(joined.unwrap().map_err(|_|"slot_task")?);
+                metrics.set_active(settings.slots-idle.len() as u16);
                 next=Instant::now();
             }
             _=scan.tick(),if !draining=>{
@@ -259,8 +291,10 @@ async fn serve(config: ExecutionConfig, settings: Settings) -> Result<(), &'stat
                     }
                     continue;
                 }
-                match timeout(settings.policy.lease.min(Duration::from_secs(5)),recover_one(&pool)).await{
-                    Ok(Ok(Some((attempt,state))))=>log(if state==Transition::Failed{"expiry_failed"}else{"expiry_requeued"},worker,Some(attempt),now,Some("lease_expired")),
+                match timeout(settings.policy.lease.min(Duration::from_secs(5)),recover_observed(&pool)).await{
+                    Ok(Ok(Some((attempt,state,latency))))=>{
+                        metrics.update(|c|{c.expired+=1;c.finish(state,latency);});
+                        log(if state==Transition::Failed{"expiry_failed"}else{"expiry_requeued"},worker,Some(attempt),now,Some("lease_expired"))},
                     Ok(Ok(None))=>(),
                     _=>{offline(&control);log("scan_failed",worker,None,now,Some("database"));}
                 }
@@ -270,8 +304,14 @@ async fn serve(config: ExecutionConfig, settings: Settings) -> Result<(), &'stat
                 let now=Instant::now();
                 match timeout(settings.heartbeat,settings.policy.claim(&pool)).await{
                     Ok(Ok(Some(job)))=>{
+                        metrics.set_active(settings.slots-idle.len() as u16);
+                        metrics.update(|c|{
+                            c.claims+=1;
+                            if job.attempt.number==1 {c.first_queue_ms.observe(job.first_queue_ms);}
+                            else {c.retries+=1;}
+                        });
                         log("claimed",worker,Some(job.attempt),now,None);
-                        jobs.spawn(execute(pool.clone(),settings,id,job,now,control.clone()));
+                        jobs.spawn(execute(pool.clone(),settings,id,job,now,control.clone(),metrics.clone()));
                     }
                     other=>{
                         idle.push(id);
