@@ -8,7 +8,7 @@ use taskforge_execution::{
     BoundedDiagnostic, EvaluationOutcome, EvaluationReason, EvaluationResultFields,
     InfrastructureReason, ResourceUsage, Verdict,
 };
-use taskforge_worker::{claim, infrastructure};
+use taskforge_worker::{Policy, Transition, infrastructure, recover_one};
 use uuid::Uuid;
 
 async fn queue(pool: &PgPool) -> Uuid {
@@ -61,11 +61,20 @@ async fn skips_unavailable_locked_and_running_rows(pool: PgPool) {
         .execute(&mut *holder)
         .await
         .unwrap();
-    let job = claim(&pool).await.unwrap().unwrap();
-    assert_eq!(job.submission_id, ready);
-    assert!(claim(&pool).await.unwrap().is_none());
+    let job = Policy::default().claim(&pool).await.unwrap().unwrap();
+    assert_eq!(job.attempt.submission_id, ready);
+    assert!(Policy::default().claim(&pool).await.unwrap().is_none());
     holder.rollback().await.unwrap();
-    assert_eq!(claim(&pool).await.unwrap().unwrap().submission_id, first);
+    assert_eq!(
+        Policy::default()
+            .claim(&pool)
+            .await
+            .unwrap()
+            .unwrap()
+            .attempt
+            .submission_id,
+        first
+    );
     let single = PgPoolOptions::new()
         .max_connections(1)
         .acquire_timeout(Duration::from_secs(1))
@@ -78,7 +87,7 @@ async fn skips_unavailable_locked_and_running_rows(pool: PgPool) {
     let (_,running)=tokio::join!(async {tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(job.source(),"pass");assert_eq!(problem.public().id,"sum-two-integers-v2");},
         sqlx::query_scalar::<_,bool>("SELECT state='running' AND attempt_count=1 AND first_started_at IS NOT NULL FROM jobs WHERE id=$1")
-        .bind(job.job_id).fetch_one(&single));
+        .bind(job.attempt.job_id).fetch_one(&single));
     assert!(running.unwrap());
     single.close().await;
 }
@@ -103,18 +112,20 @@ async fn terminal_results_are_atomic_and_immutable(pool: PgPool) {
         ),
     ] {
         let id = queue(&pool).await;
-        let job = claim(&pool).await.unwrap().unwrap();
-        job.publish(
-            &pool,
-            &result(verdict, reason),
-            Some(8),
-            Duration::from_millis(900),
-        )
-        .await
-        .unwrap();
+        let job = Policy::default().claim(&pool).await.unwrap().unwrap();
+        job.attempt
+            .publish(
+                &pool,
+                &result(verdict, reason),
+                Some(8),
+                Duration::from_millis(900),
+            )
+            .await
+            .unwrap();
         let failure = Err(infrastructure(InfrastructureReason::Cancelled));
         assert!(
-            job.publish(&pool, &failure, Some(8), Duration::ZERO)
+            job.attempt
+                .publish(&pool, &failure, Some(8), Duration::ZERO)
                 .await
                 .is_err()
         );
@@ -129,14 +140,20 @@ async fn terminal_results_are_atomic_and_immutable(pool: PgPool) {
 #[sqlx::test(migrator = "taskforge_db::MIGRATOR")]
 async fn second_write_failure_rolls_back_then_failure_can_publish(pool: PgPool) {
     queue(&pool).await;
-    let job = claim(&pool).await.unwrap().unwrap();
+    let job = Policy::default().claim(&pool).await.unwrap().unwrap();
     sqlx::query("ALTER TABLE jobs ADD CONSTRAINT fail_publication CHECK (terminal_at IS NULL)")
         .execute(&pool)
         .await
         .unwrap();
     let failure = Err(infrastructure(InfrastructureReason::SandboxSetupFailed));
     assert!(
-        job.publish(&pool, &failure, Some(8), Duration::ZERO)
+        job.attempt
+            .publish(
+                &pool,
+                &result(Verdict::Accepted, EvaluationReason::AllTestsPassed),
+                Some(8),
+                Duration::ZERO
+            )
             .await
             .is_err()
     );
@@ -151,11 +168,239 @@ async fn second_write_failure_rolls_back_then_failure_can_publish(pool: PgPool) 
         .execute(&pool)
         .await
         .unwrap();
-    job.publish(&pool, &failure, Some(8), Duration::ZERO)
+    let mut attempt = job.attempt;
+    for n in 1..=3 {
+        assert_eq!(attempt.number, n);
+        let state = attempt
+            .publish(&pool, &failure, Some(8), Duration::ZERO)
+            .await
+            .unwrap();
+        if n == 3 {
+            assert_eq!(state, Transition::Failed);
+            break;
+        }
+        assert_eq!(state, Transition::Requeued);
+        let valid: bool = sqlx::query_scalar(
+            "SELECT verdict IS NULL AND attempt_token IS NULL
+            AND state='queued' AND available_at-queued_at=attempt_count*interval '1 second'
+            FROM jobs CROSS JOIN submissions",
+        )
+        .fetch_one(&pool)
         .await
         .unwrap();
+        assert!(valid);
+        make_available(&pool).await;
+        attempt = Policy::default()
+            .claim(&pool)
+            .await
+            .unwrap()
+            .unwrap()
+            .attempt;
+    }
     let failed:bool=sqlx::query_scalar("SELECT verdict='internal_judge_error' AND state='failed' AND passed_tests IS NULL
         AND total_tests=8 AND infrastructure_error_code='sandbox_setup_failed' FROM submissions CROSS JOIN jobs").fetch_one(&pool).await.unwrap();
     assert!(failed);
-    assert!(claim(&pool).await.unwrap().is_none());
+    assert!(Policy::default().claim(&pool).await.unwrap().is_none());
+}
+
+async fn make_available(pool: &PgPool) {
+    sqlx::query("UPDATE jobs SET available_at=now() WHERE state='queued'")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrator = "taskforge_db::MIGRATOR")]
+async fn race_recovery_and_fence_stale_writes(pool: PgPool) {
+    queue(&pool).await;
+    let a = Policy::default();
+    let b = Policy::default();
+    let (left, right) = tokio::join!(a.claim(&pool), b.claim(&pool));
+    let claims: Vec<_> = [left.unwrap(), right.unwrap()]
+        .into_iter()
+        .flatten()
+        .collect();
+    assert_eq!(claims.len(), 1);
+    let old = claims[0].attempt;
+    let success = result(Verdict::Accepted, EvaluationReason::AllTestsPassed);
+    sqlx::query("UPDATE jobs SET lease_expires_at=now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        old.publish(&pool, &success, Some(8), Duration::ZERO).await,
+        Err(taskforge_db::DbError::LostOwnership)
+    );
+    let (one, two, beat) = tokio::join!(
+        recover_one(&pool),
+        recover_one(&pool),
+        old.renew(&pool, a.lease)
+    );
+    assert_eq!(beat, Err(taskforge_db::DbError::LostOwnership));
+    assert_ne!(one.unwrap().is_some(), two.unwrap().is_some());
+    let (first, second) = tokio::join!(
+        admit(
+            &pool,
+            AdmissionLimit::new(1).unwrap(),
+            Submission::new("sum-two-integers-v2", "python", "pass").unwrap()
+        ),
+        admit(
+            &pool,
+            AdmissionLimit::new(1).unwrap(),
+            Submission::new("sum-two-integers-v2", "python", "pass").unwrap()
+        )
+    );
+    for decision in [first, second] {
+        assert_eq!(
+            decision,
+            Err(taskforge_db::admission::AdmissionError::AtCapacity)
+        );
+    }
+    make_available(&pool).await;
+    let current = b.claim(&pool).await.unwrap().unwrap().attempt;
+    assert_ne!(current.token, old.token);
+    assert_eq!(current.number, 2);
+    assert!(
+        old.publish(&pool, &success, Some(8), Duration::ZERO)
+            .await
+            .is_err()
+    );
+    current
+        .publish(
+            &pool,
+            &result(Verdict::WrongAnswer, EvaluationReason::OutputMismatch),
+            Some(8),
+            Duration::ZERO,
+        )
+        .await
+        .unwrap();
+    assert!(
+        old.publish(&pool, &success, Some(8), Duration::ZERO)
+            .await
+            .is_err()
+    );
+    let verdict: String = sqlx::query_scalar("SELECT verdict FROM submissions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(verdict, "wrong_answer");
+    let outcomes: Vec<String> =
+        sqlx::query_scalar("SELECT outcome FROM job_attempts ORDER BY attempt_number")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(outcomes, ["lease_expired", "completed"]);
+}
+
+#[sqlx::test(migrator = "taskforge_db::MIGRATOR")]
+async fn deadline_survives_renewal_and_lock_wait(pool: PgPool) {
+    queue(&pool).await;
+    let policy = Policy::default();
+    let attempt = policy.claim(&pool).await.unwrap().unwrap().attempt;
+    attempt
+        .renew(&pool, Duration::from_secs(180))
+        .await
+        .unwrap();
+    let capped: bool = sqlx::query_scalar("SELECT lease_expires_at=attempt_deadline FROM jobs")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(capped);
+    let mut holder = pool.begin().await.unwrap();
+    sqlx::query("SELECT FROM jobs FOR UPDATE")
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let api = pool.clone();
+    let blocked = tokio::spawn(async move {
+        attempt
+            .publish(
+                &api,
+                &result(Verdict::Accepted, EvaluationReason::AllTestsPassed),
+                Some(8),
+                Duration::ZERO,
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT FROM pg_locks WHERE NOT granted
+                AND pg_backend_pid()=ANY(pg_blocking_pids(pid)))",
+            )
+            .fetch_one(&mut *holder)
+            .await
+            .unwrap();
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE jobs SET lease_expires_at=clock_timestamp(),attempt_deadline=clock_timestamp()",
+    )
+    .execute(&mut *holder)
+    .await
+    .unwrap();
+    holder.commit().await.unwrap();
+    assert_eq!(
+        blocked.await.unwrap(),
+        Err(taskforge_db::DbError::LostOwnership)
+    );
+    assert!(attempt.renew(&pool, policy.lease).await.is_err());
+    let unchanged: bool = sqlx::query_scalar(
+        "SELECT verdict IS NULL AND state='running' AND ended_at IS NULL
+        FROM submissions CROSS JOIN jobs CROSS JOIN job_attempts",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(unchanged);
+}
+
+#[sqlx::test(migrations = false)]
+async fn phase_two_upgrade_and_three_expiries(pool: PgPool) {
+    sqlx::raw_sql(include_str!("../../taskforge-db/migrations/0001_judge.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../taskforge-db/migrations/0002_unknown_progress.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    queue(&pool).await;
+    sqlx::query("UPDATE jobs SET state='running',attempt_count=1,first_started_at=now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../taskforge-db/migrations/0003_attempts.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    for n in 1..=3 {
+        let (attempt, state) = recover_one(&pool).await.unwrap().unwrap();
+        assert_eq!(attempt.number, n);
+        if n == 3 {
+            assert_eq!(state, Transition::Failed);
+            break;
+        }
+        assert_eq!(state, Transition::Requeued);
+        make_available(&pool).await;
+        Policy::default().claim(&pool).await.unwrap().unwrap();
+        sqlx::query("UPDATE jobs SET lease_expires_at=now()")
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    assert!(Policy::default().claim(&pool).await.unwrap().is_none());
+    let valid:bool=sqlx::query_scalar("SELECT verdict='internal_judge_error' AND attempt_count=3 AND
+        (SELECT count(*) FROM job_attempts WHERE outcome='lease_expired')=3 FROM submissions CROSS JOIN jobs").fetch_one(&pool).await.unwrap();
+    assert!(valid);
 }

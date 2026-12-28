@@ -5,7 +5,7 @@ use std::{
 };
 use taskforge_db::{DatabaseConfig, check_schema};
 use taskforge_execution::{ExecutionConfig, InfrastructureReason, IsolateRunner};
-use taskforge_worker::{Claim, claim, infrastructure};
+use taskforge_worker::{Claim, Policy, infrastructure, recover_one};
 use tokio::{
     signal::unix::{SignalKind, signal},
     time::{sleep, timeout},
@@ -26,13 +26,14 @@ fn interval(key: &str, default: u64, min: u64, max: u64) -> Result<Duration, &'s
 fn log(event: &str, job: Option<&Claim>, start: Instant, error: Option<&str>) {
     println!(
         "{}",
-        json!({"event":event,"job_id":job.map(|j|j.job_id),
-        "submission_id":job.map(|j|j.submission_id),"duration_ms":start.elapsed().as_millis(),"error":error})
+        json!({"event":event,"job_id":job.map(|j|j.attempt.job_id),
+        "submission_id":job.map(|j|j.attempt.submission_id),"duration_ms":start.elapsed().as_millis(),"error":error})
     );
 }
 
 async fn run() -> Result<(), &'static str> {
     let start = Instant::now();
+    let policy = Policy::default();
     let poll = interval("TASKFORGE_POLL_MS", 500, 50, 60_000)?;
     let drain = interval("TASKFORGE_DRAIN_MS", 5000, 1, 120_000)?;
     let path = std::env::var_os("TASKFORGE_REAL_CONFIG").ok_or("missing_config")?;
@@ -62,7 +63,11 @@ async fn run() -> Result<(), &'static str> {
         // Check shutdown before starting a claim. Never abandon a commit in flight.
         tokio::select! {biased; _=&mut stop=>break Ok(()), _=std::future::ready(())=>()}
         let now = Instant::now();
-        let job = match claim(&pool).await {
+        if recover_one(&pool).await.is_err() {
+            sleep(poll).await;
+            continue;
+        }
+        let job = match policy.claim(&pool).await {
             Ok(Some(job)) => job,
             other => {
                 if other.is_err() {
@@ -78,7 +83,10 @@ async fn run() -> Result<(), &'static str> {
         let mut total = None;
         let completed = {
             let evaluation = async {
-                let problem = job.problem(&pool).await?;
+                let problem = job
+                    .problem(&pool)
+                    .await
+                    .map_err(|_| infrastructure(InfrastructureReason::InvalidConfiguration))?;
                 total = Some(problem.test_cases().len() as i32);
                 runner
                     .as_ref()
@@ -108,6 +116,7 @@ async fn run() -> Result<(), &'static str> {
             }
         };
         if job
+            .attempt
             .publish(&pool, &outcome, total, started.elapsed())
             .await
             .is_err()

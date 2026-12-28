@@ -24,6 +24,8 @@ pub enum DbError {
     InvalidAcquireTimeout,
     #[error("database unavailable or connection timed out")]
     Unavailable,
+    #[error("attempt no longer owns the job")]
+    LostOwnership,
     #[error("database migration failed or timed out")]
     Migration,
     #[error("database query failed or timed out")]

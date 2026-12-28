@@ -149,7 +149,7 @@ def verify(native):
             assert worker.returncode == 0
             assert sql("SELECT count(*) FROM jobs WHERE state='completed'") == str(LIMIT)
             check_worker(base, log)
-            assert sql("SELECT count(*) FROM jobs WHERE state='failed' AND infrastructure_error_code='cancelled'") == "1"
+            assert sql("SELECT count(*) FROM job_attempts WHERE outcome='shutdown' AND error_code='cancelled'") == "1"
             check_crash(base, log)
         else:
             print("SKIPPED native Isolate, shutdown and crash checks. Use --native on a provisioned host.")

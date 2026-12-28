@@ -93,9 +93,8 @@ def check_worker(base, log):
         time.sleep(0.2)
         worker.terminate()
         assert worker.wait(timeout=35) == 0
-        failed = state(base, cancel, "failed")
-        assert failed["result"]["verdict"] == "internal_judge_error"
-        assert failed["result"]["passed_tests"] is None
+        retry = state(base, cancel, "queued")
+        assert retry and retry["result"] is None
     clean()
     print("Native cancellation and shutdown passed")
 
