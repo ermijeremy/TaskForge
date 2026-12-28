@@ -67,7 +67,14 @@ def clean():
                     os.environ["TASKFORGE_REAL_CONFIG"]], check=True)
 
 
+def loopback():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return "127.0.0.1:" + str(sock.getsockname()[1])
+
+
 def check_worker(base, log):
+    metrics = loopback()
     cases = [
         (submit(base, "sum_two_accepted"), "accepted"),
         (submit(base, "sum_two_wrong"), "wrong_answer"),
@@ -75,7 +82,7 @@ def check_worker(base, log):
     ]
     assert all(state(base, path, "queued") for path, _ in cases)
     with service("worker", log, TASKFORGE_POLL_MS="75", TASKFORGE_DRAIN_MS="50",
-                 TASKFORGE_DB_MAX_CONNECTIONS="1") as worker:
+                 TASKFORGE_DB_MAX_CONNECTIONS="1", TASKFORGE_METRICS_BIND=metrics) as worker:
         for path, verdict in cases:
             terminal = wait_for(lambda: state(base, path, "completed"))
             assert terminal["result"]["verdict"] == verdict
@@ -83,6 +90,13 @@ def check_worker(base, log):
             print("Verified", verdict, terminal["id"])
         slow = submit(base, "sleeping")
         wait_for(lambda: state(base, slow, "running"))
+        snapshot = request("http://" + metrics, "/metrics")[2]
+        assert snapshot["active"] == snapshot["slots"] == 1
+        assert snapshot["busy_slot_seconds"] > 0
+        for name in ("end_to_end_ms", "evaluation_ms", "test_cpu_ms", "test_wall_ms"):
+            assert snapshot["counts"][name]["count"] == 3
+        assert snapshot["counts"]["first_queue_ms"]["count"] == 4
+        assert "attempt_token" not in json.dumps(snapshot)
         other = submit(base, "sum_two_accepted")
         assert state(base, other, "queued") and state(base, slow, "running")
         print("Accepted and polled separate work while the first job was running")
@@ -105,9 +119,7 @@ def main():
         print("SKIPPED native worker verification, TASKFORGE_REAL_CONFIG is unset")
         return
     clean()
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        bind = "127.0.0.1:" + str(sock.getsockname()[1])
+    bind = loopback()
     base = "http://" + bind
     with tempfile.TemporaryFile(mode="w+") as log:
         with service("api", log, TASKFORGE_BIND=bind, TASKFORGE_ADMISSION_LIMIT="10") as api:

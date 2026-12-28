@@ -40,6 +40,7 @@ pub struct Attempt {
 pub struct Claim {
     #[sqlx(flatten)]
     pub attempt: Attempt,
+    pub first_queue_ms: f64,
     problem_id: String,
     source: String,
 }
@@ -72,12 +73,13 @@ impl Policy {
                         lease_expires_at=c.t+least($2::bigint,$3::bigint)*interval '1 millisecond',
                         attempt_deadline=c.t+$3*interval '1 millisecond'
                     FROM chosen c WHERE j.id=c.id
-                    RETURNING j.id,j.submission_id,j.worker_id,j.attempt_token,j.attempt_count,c.t
+                    RETURNING j.id,j.submission_id,j.worker_id,j.attempt_token,j.attempt_count,j.accepted_at,j.first_started_at,c.t
                  ), history AS (
                     INSERT INTO job_attempts(job_id,worker_id,token,attempt_number,started_at)
                     SELECT id,worker_id,attempt_token,attempt_count,t FROM claimed RETURNING token
                  )
                  SELECT c.id AS job_id,c.submission_id,c.worker_id,h.token,c.attempt_count AS number,
+                        (extract(epoch FROM c.first_started_at-c.accepted_at)*1000)::float8 AS first_queue_ms,
                         s.problem_id,s.source
                  FROM claimed c JOIN history h ON h.token=c.attempt_token
                  JOIN submissions s ON s.id=c.submission_id")
@@ -157,6 +159,19 @@ impl Attempt {
         total: Option<i32>,
         elapsed: Duration,
     ) -> Result<Transition, DbError> {
+        Ok(self
+            .publish_observed(pool, outcome, total, Some(elapsed))
+            .await?
+            .0)
+    }
+
+    pub async fn publish_observed(
+        &self,
+        pool: &PgPool,
+        outcome: &EvaluationOutcome,
+        total: Option<i32>,
+        elapsed: Option<Duration>,
+    ) -> Result<(Transition, Option<f64>), DbError> {
         let result = Record::new(outcome, total, elapsed)?;
         timeout(DB_WAIT, async {
             let tx = self.lock(pool).await?;
@@ -166,7 +181,11 @@ impl Attempt {
         .map_err(|_| DbError::Unavailable)?
     }
 
-    async fn finish(&self, mut tx: Tx, r: Record<'_>) -> Result<Transition, DbError> {
+    async fn finish(
+        &self,
+        mut tx: Tx,
+        r: Record<'_>,
+    ) -> Result<(Transition, Option<f64>), DbError> {
         let (state, transition) = if r.reason.is_none() {
             ("completed", Transition::Completed)
         } else if self.number < 3 {
@@ -222,19 +241,19 @@ impl Attempt {
         .ok_or(DbError::LostOwnership)?;
         // Fence last, even if another table was locked during the writes above.
         // A missed guard drops the transaction including result and history.
-        sqlx::query("WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS t)
+        let latency=sqlx::query_scalar::<_,Option<f64>>("WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS t)
             UPDATE jobs SET state=$3,worker_id=NULL,attempt_token=NULL,lease_expires_at=NULL,
               attempt_deadline=NULL,infrastructure_error_code=$4,diagnostic=$5,
               queued_at=CASE WHEN $3='queued' THEN t ELSE queued_at END,
               available_at=CASE WHEN $3='queued' THEN t+attempt_count*interval '1 second' ELSE available_at END,
               terminal_at=CASE WHEN $3='queued' THEN NULL ELSE t END
             FROM stamp WHERE id=$1 AND attempt_token=$2 AND state='running'
-              AND (lease_expires_at<=t OR attempt_deadline<=t)=$6 RETURNING id")
+              AND (lease_expires_at<=t OR attempt_deadline<=t)=$6 RETURNING (extract(epoch FROM terminal_at-accepted_at)*1000)::float8")
             .bind(self.job_id).bind(self.token).bind(state).bind(reason).bind(r.diagnostic)
             .bind(r.outcome=="lease_expired").fetch_optional(&mut *tx).await.map_err(query_error)?
             .ok_or(DbError::LostOwnership)?;
         tx.commit().await.map_err(query_error)?;
-        Ok(transition)
+        Ok((transition, latency))
     }
 }
 
@@ -264,7 +283,7 @@ impl<'a> Record<'a> {
     fn new(
         outcome: &'a EvaluationOutcome,
         total: Option<i32>,
-        elapsed: Duration,
+        elapsed: Option<Duration>,
     ) -> Result<Self, DbError> {
         match outcome {
             Ok(result) => {
@@ -278,7 +297,7 @@ impl<'a> Record<'a> {
                     passed: Some(f.passed_tests as i32),
                     total,
                     usage: f.resources,
-                    elapsed: Some(elapsed),
+                    elapsed,
                     outcome: "completed",
                     reason: None,
                     diagnostic: Some(f.diagnostic.as_str()),
@@ -286,7 +305,7 @@ impl<'a> Record<'a> {
             }
             Err(failure) => Ok(Self {
                 total,
-                elapsed: Some(elapsed),
+                elapsed,
                 outcome: if failure.reason_code() == InfrastructureReason::Cancelled {
                     "shutdown"
                 } else {
@@ -303,6 +322,14 @@ impl<'a> Record<'a> {
 /// Competing scanners skip rows being renewed or finalized. The final UPDATE
 /// repeats the expiry test under the lock, using the live database clock.
 pub async fn recover_one(pool: &PgPool) -> Result<Option<(Attempt, Transition)>, DbError> {
+    Ok(recover_observed(pool)
+        .await?
+        .map(|(attempt, state, _)| (attempt, state)))
+}
+
+pub async fn recover_observed(
+    pool: &PgPool,
+) -> Result<Option<(Attempt, Transition, Option<f64>)>, DbError> {
     timeout(DB_WAIT,async{
         let mut tx=pool.begin().await.map_err(query_error)?;
         let attempt:Option<Attempt>=sqlx::query_as(
@@ -311,7 +338,7 @@ pub async fn recover_one(pool: &PgPool) -> Result<Option<(Attempt, Transition)>,
              ORDER BY lease_expires_at,id LIMIT 1 FOR UPDATE SKIP LOCKED")
             .fetch_optional(&mut *tx).await.map_err(query_error)?;
         let Some(attempt)=attempt else{return Ok(None)};
-        let state=attempt.finish(tx,Record::expired()).await?;
-        Ok(Some((attempt,state)))
+        let (state,latency)=attempt.finish(tx,Record::expired()).await?;
+        Ok(Some((attempt,state,latency)))
     }).await.map_err(|_|DbError::Unavailable)?
 }

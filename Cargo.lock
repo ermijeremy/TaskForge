@@ -1516,6 +1516,7 @@ dependencies = [
  "sqlx",
  "taskforge-db",
  "taskforge-execution",
+ "taskforge-metrics",
  "tokio",
  "tower",
  "uuid",
@@ -1546,13 +1547,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "taskforge-metrics"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "taskforge-worker"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "serde",
  "serde_json",
  "sqlx",
  "taskforge-db",
  "taskforge-execution",
+ "taskforge-metrics",
  "tokio",
  "uuid",
 ]

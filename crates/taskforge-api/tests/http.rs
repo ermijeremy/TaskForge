@@ -154,3 +154,32 @@ async fn mismatch_or_outage_never_acknowledges(pool: PgPool) {
         pool.close().await;
     }
 }
+
+#[sqlx::test(migrator = "taskforge_db::MIGRATOR")]
+async fn aggregate_metrics_are_bounded_and_cached(pool: PgPool) {
+    let api = app(&pool).await;
+    let (_, job) = call(&api, "/submissions", Some(payload("secret_source")), 202).await;
+    call(&api, "/submissions", Some(payload("pass")), 503).await;
+    call(&api, "/submissions", Some("{".into()), 400).await;
+    call(&api, "/submissions", Some(payload(&"x".repeat(65537))), 413).await;
+    let (_, before) = call(&api, "/metrics", None, 200).await;
+    assert_eq!(before["queue"]["queued"], 1);
+    assert_eq!(before["submissions"]["accepted_ms"]["count"], 1);
+    for name in ["validation", "capacity", "size"] {
+        assert_eq!(before["submissions"][name], 1);
+    }
+    assert!(!before.to_string().contains(job["id"].as_str().unwrap()));
+    sqlx::query("UPDATE jobs SET available_at=now()+interval '1 hour'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        call(&api, "/metrics", None, 200).await.1["queue"]["delayed"],
+        0
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(260)).await;
+    assert_eq!(
+        call(&api, "/metrics", None, 200).await.1["queue"]["delayed"],
+        1
+    );
+}
