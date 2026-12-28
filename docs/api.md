@@ -45,6 +45,8 @@ publish `internal_judge_error`. Results include `verdict`, `passed_tests`,
 for unknown test counts. Private tests, source,
 program output and worker diagnostics stay private.
 
+GET `/metrics` serves [aggregate process metrics and sampled queue state](metrics.md).
+
 ## Failures and settings
 
 Errors use a stable code and message, for example
