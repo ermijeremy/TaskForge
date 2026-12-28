@@ -1,6 +1,6 @@
 # Phase 4 — Measurements and Portfolio Demonstration
 
-**In progress.** [JSON metrics](docs/metrics.md) are implemented.
+**In progress.** [JSON metrics](docs/metrics.md) and [workloads and demos](docs/workloads.md) are implemented.
 
 **Depends on:** All exit checks in [Phase 3](phase_3.md).
 

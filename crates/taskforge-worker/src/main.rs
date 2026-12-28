@@ -185,6 +185,22 @@ async fn execute(
         );
         return id;
     }
+    // Private, bounded demonstration gate. Only the original owner waits.
+    // Its heartbeats have stopped and the ordinary database fence still applies.
+    #[cfg(feature = "demo")]
+    if a.number == 1
+        && outcome.is_ok()
+        && let Some(path) = env::var_os("TASKFORGE_DEMO_GATE")
+        && std::path::Path::new(&path).exists()
+    {
+        log("publication_paused", worker, Some(a), start, None);
+        let _ = timeout(Duration::from_secs(15), async {
+            while std::path::Path::new(&path).exists() {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await;
+    }
     let reason = outcome.as_ref().err().map(|e| json!(e.reason_code()));
     let category = reason.as_ref().and_then(|r| r.as_str());
     match a.publish_observed(&pool, &outcome, total, elapsed).await {
