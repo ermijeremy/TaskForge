@@ -1,45 +1,205 @@
+mod settings;
+mod supervisor;
+
 use serde_json::json;
-use std::{
-    process::ExitCode,
-    time::{Duration, Instant},
-};
-use taskforge_db::{DatabaseConfig, check_schema};
-use taskforge_execution::{ExecutionConfig, InfrastructureReason, IsolateRunner};
-use taskforge_worker::{Claim, Policy, infrastructure, recover_one};
+use settings::Settings;
+use sqlx::PgPool;
+use std::{env, process::ExitCode, time::Duration};
+use taskforge_db::{DatabaseConfig, DbError, check_schema};
+use taskforge_execution::{ExecutionConfig, InfrastructureReason as Reason};
+use taskforge_worker::{Attempt, Claim, Transition, infrastructure, recover_one};
 use tokio::{
     signal::unix::{SignalKind, signal},
-    time::{sleep, timeout},
+    sync::{oneshot, watch},
+    task::JoinSet,
+    time::{Instant, MissedTickBehavior, interval, sleep_until, timeout},
 };
+use uuid::Uuid;
 
-fn interval(key: &str, default: u64, min: u64, max: u64) -> Result<Duration, &'static str> {
-    let n = match std::env::var(key) {
-        Ok(s) => s.parse::<u64>().map_err(|_| "invalid_interval")?,
-        Err(std::env::VarError::NotPresent) => default,
-        Err(_) => return Err("invalid_interval"),
-    };
-    if !(min..=max).contains(&n) {
-        return Err("invalid_interval");
-    }
-    Ok(Duration::from_millis(n))
-}
-
-fn log(event: &str, job: Option<&Claim>, start: Instant, error: Option<&str>) {
+fn log(event: &str, worker: Uuid, attempt: Option<Attempt>, start: Instant, error: Option<&str>) {
     println!(
         "{}",
-        json!({"event":event,"job_id":job.map(|j|j.attempt.job_id),
-        "submission_id":job.map(|j|j.attempt.submission_id),"duration_ms":start.elapsed().as_millis(),"error":error})
+        json!({"event":event,"worker_id":worker,
+        "job_id":attempt.map(|a|a.job_id),"submission_id":attempt.map(|a|a.submission_id),
+        "attempt_token":attempt.map(|a|a.token),"attempt_number":attempt.map(|a|a.number),
+        "attempt_worker_id":attempt.map(|a|a.worker_id),
+        "duration_ms":start.elapsed().as_millis(),"error":error})
     );
 }
 
-async fn run() -> Result<(), &'static str> {
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Online,
+    Offline,
+    Draining(Instant),
+}
+
+fn offline(control: &watch::Sender<Mode>) {
+    control.send_if_modified(|m| {
+        if *m == Mode::Online {
+            *m = Mode::Offline;
+            true
+        } else {
+            false
+        }
+    });
+}
+
+async fn cancellation(mut rx: watch::Receiver<Mode>) -> Reason {
+    loop {
+        let mode = *rx.borrow_and_update();
+        match mode {
+            Mode::Offline => return Reason::InternalFailure,
+            Mode::Draining(end) => {
+                sleep_until(end).await;
+                return Reason::Cancelled;
+            }
+            Mode::Online => {
+                if rx.changed().await.is_err() {
+                    return Reason::Cancelled;
+                }
+            }
+        }
+    }
+}
+
+async fn heartbeats(
+    pool: &PgPool,
+    attempt: Attempt,
+    settings: Settings,
+    start: Instant,
+) -> DbError {
+    let mut next = start + settings.heartbeat;
+    loop {
+        sleep_until(next).await;
+        // Budget from the start of the renewal, never the receipt of its reply.
+        next = Instant::now() + settings.heartbeat;
+        match timeout(
+            settings.heartbeat,
+            attempt.renew(pool, settings.policy.lease),
+        )
+        .await
+        {
+            Ok(Ok(())) => log(
+                "lease_renewed",
+                attempt.worker_id,
+                Some(attempt),
+                start,
+                None,
+            ),
+            Ok(Err(error)) => return error,
+            Err(_) => return DbError::Unavailable,
+        }
+    }
+}
+
+async fn execute(
+    pool: PgPool,
+    settings: Settings,
+    id: u16,
+    job: Claim,
+    start: Instant,
+    control: watch::Sender<Mode>,
+) -> u16 {
+    let a = job.attempt;
+    let worker = a.worker_id;
+    let (cancel, mut rx) = oneshot::channel();
+    let deadline = start + settings.policy.deadline;
+    let mut total = None;
+    let mut lost = false;
+    let outcome = {
+        let work = async {
+            let loaded = tokio::select! {
+                biased;
+                _ = &mut rx => return Err(infrastructure(Reason::Cancelled)),
+                result = job.problem(&pool) => result,
+            };
+            let problem = match loaded {
+                Ok(p) => p,
+                Err(DbError::InvalidProblem) => {
+                    return Err(infrastructure(Reason::InvalidConfiguration));
+                }
+                Err(_) => {
+                    offline(&control);
+                    return Err(infrastructure(Reason::InternalFailure));
+                }
+            };
+            total = Some(problem.test_cases().len() as i32);
+            supervisor::evaluate(
+                id,
+                job.source(),
+                &problem,
+                deadline.saturating_duration_since(Instant::now()),
+                rx,
+            )
+            .await
+        };
+        tokio::pin!(work);
+        let result = tokio::select! {
+            biased;
+            _=sleep_until(deadline)=>Err(Reason::EvaluationDeadlineExceeded),
+            reason=cancellation(control.subscribe())=>Err(reason),
+            error=heartbeats(&pool,a,settings,start)=>{
+                lost=error==DbError::LostOwnership;
+                if !lost {offline(&control);}
+                Err(Reason::InternalFailure)
+            }
+            result=&mut work=>Ok(result),
+        };
+        match result {
+            Ok(outcome) => outcome,
+            Err(reason) => {
+                let _ = cancel.send(());
+                // Wait for the trusted supervisor to exit before returning the permit.
+                let _ = work.await;
+                Err(infrastructure(reason))
+            }
+        }
+    };
+    if lost || *control.borrow() == Mode::Offline {
+        log(
+            "lease_lost",
+            worker,
+            Some(a),
+            start,
+            Some(if lost { "ownership" } else { "database" }),
+        );
+        return id;
+    }
+    let reason = outcome.as_ref().err().map(|e| json!(e.reason_code()));
+    let category = reason.as_ref().and_then(|r| r.as_str());
+    match a.publish(&pool, &outcome, total, start.elapsed()).await {
+        Ok(transition) => log(
+            match transition {
+                Transition::Completed => "completed",
+                Transition::Requeued => "retry_scheduled",
+                Transition::Failed => "failed",
+            },
+            worker,
+            Some(a),
+            start,
+            category,
+        ),
+        Err(DbError::LostOwnership) => log("lease_lost", worker, Some(a), start, Some("ownership")),
+        Err(_) => {
+            offline(&control);
+            log(
+                "publication_failed",
+                worker,
+                Some(a),
+                start,
+                Some("database"),
+            );
+        }
+    }
+    id
+}
+
+async fn serve(config: ExecutionConfig, settings: Settings) -> Result<(), &'static str> {
     let start = Instant::now();
-    let policy = Policy::default();
-    let poll = interval("TASKFORGE_POLL_MS", 500, 50, 60_000)?;
-    let drain = interval("TASKFORGE_DRAIN_MS", 5000, 1, 120_000)?;
-    let path = std::env::var_os("TASKFORGE_REAL_CONFIG").ok_or("missing_config")?;
-    let config = ExecutionConfig::load(path).map_err(|_| "invalid_sandbox_config")?;
+    let worker = settings.policy.worker_id;
     let pool = DatabaseConfig::from_env()
-        .map_err(|_| "invalid_database_config")?
+        .map_err(|_| "database_config")?
         .connect()
         .await
         .map_err(|_| "database_unavailable")?;
@@ -49,109 +209,111 @@ async fn run() -> Result<(), &'static str> {
         .map_err(|_| "schema_unavailable")?;
     let mut term = signal(SignalKind::terminate()).map_err(|_| "signal_setup")?;
     let mut interrupt = signal(SignalKind::interrupt()).map_err(|_| "signal_setup")?;
-    let stop = async {
-        tokio::select! { _=term.recv()=>(), _=interrupt.recv()=>() }
-    };
-    tokio::pin!(stop);
-    let runner = IsolateRunner::initialize(config)
+    let range = config.sandbox().box_id_start..=config.sandbox().box_id_end;
+    let _locks = range
+        .clone()
+        .map(|i| settings::lock(i, "worker"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supervisors = range
+        .clone()
+        .map(|i| settings::lock(i, "supervisor"))
+        .collect::<Result<Vec<_>, _>>()?;
+    tokio::task::spawn_blocking(move || taskforge_execution::check_readiness(&config))
         .await
+        .map_err(|_| "readiness_task")?
         .map_err(|_| "sandbox_unavailable")?;
-    log("worker_ready", None, start, None);
-    let mut cleanup = Ok(());
-    let mut runner = Some(runner);
-    let result = loop {
-        // Check shutdown before starting a claim. Never abandon a commit in flight.
-        tokio::select! {biased; _=&mut stop=>break Ok(()), _=std::future::ready(())=>()}
-        let now = Instant::now();
-        if recover_one(&pool).await.is_err() {
-            sleep(poll).await;
-            continue;
+    drop(supervisors);
+    let (control, _) = watch::channel(Mode::Online);
+    let stop = control.clone();
+    let signals = tokio::spawn(async move {
+        tokio::select! {_=term.recv()=>(),_=interrupt.recv()=>()}
+        stop.send_replace(Mode::Draining(Instant::now() + settings.drain));
+    });
+    let mut rx = control.subscribe();
+    // A dedicated box ID is the local permit. Only a joined task gives it back.
+    let mut idle: Vec<_> = range.take(settings.slots.into()).collect();
+    let mut jobs = JoinSet::new();
+    let mut scan = interval(settings.scan);
+    scan.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut next = Instant::now();
+    log("worker_ready", worker, None, start, None);
+    loop {
+        let mode = *rx.borrow_and_update();
+        let draining = matches!(mode, Mode::Draining(_));
+        if draining && jobs.is_empty() {
+            break;
         }
-        let job = match policy.claim(&pool).await {
-            Ok(Some(job)) => job,
-            other => {
-                if other.is_err() {
-                    log("claim_failed", None, now, Some("database"));
-                }
-                let jitter = uuid::Uuid::new_v4().as_bytes()[0] as u32 % 11;
-                tokio::select! {_=&mut stop=>break Ok(()),_=sleep(poll+poll*jitter/100)=>continue}
+        tokio::select! {
+            biased;
+            _=rx.changed()=>continue,
+            joined=jobs.join_next(),if !jobs.is_empty()=>{
+                idle.push(joined.unwrap().map_err(|_|"slot_task")?);
+                next=Instant::now();
             }
-        };
-        log("claimed", Some(&job), now, None);
-        let started = Instant::now();
-        let mut stopping = false;
-        let mut total = None;
-        let completed = {
-            let evaluation = async {
-                let problem = job
-                    .problem(&pool)
-                    .await
-                    .map_err(|_| infrastructure(InfrastructureReason::InvalidConfiguration))?;
-                total = Some(problem.test_cases().len() as i32);
-                runner
-                    .as_ref()
-                    .unwrap()
-                    .evaluate_async(job.source(), &problem, problem.limits())
-                    .await
-            };
-            tokio::pin!(evaluation);
-            tokio::select! {
-                outcome=&mut evaluation=>Some(outcome),
-                _=&mut stop=>{
-                    stopping=true;
-                    timeout(drain,&mut evaluation).await.ok()
+            _=scan.tick(),if !draining=>{
+                let now=Instant::now();
+                if mode==Mode::Offline{
+                    if jobs.is_empty() && matches!(timeout(settings.policy.lease.min(Duration::from_secs(5)),check_schema(&pool)).await,Ok(Ok(()))){
+                        control.send_if_modified(|m|if *m==Mode::Offline{*m=Mode::Online;true}else{false});
+                        log("database_restored",worker,None,now,None);
+                    }
+                    continue;
+                }
+                match timeout(settings.policy.lease.min(Duration::from_secs(5)),recover_one(&pool)).await{
+                    Ok(Ok(Some((attempt,state))))=>log(if state==Transition::Failed{"expiry_failed"}else{"expiry_requeued"},worker,Some(attempt),now,Some("lease_expired")),
+                    Ok(Ok(None))=>(),
+                    _=>{offline(&control);log("scan_failed",worker,None,now,Some("database"));}
                 }
             }
-        };
-        // Dropping the evaluation requests cancellation. Join cleanup before reporting it.
-        let outcome = match completed {
-            Some(outcome) => outcome,
-            None => {
-                cleanup = runner.take().unwrap().shutdown_async().await;
-                Err(infrastructure(if cleanup.is_ok() {
-                    InfrastructureReason::Cancelled
-                } else {
-                    InfrastructureReason::CleanupFailed
-                }))
+            _=sleep_until(next),if mode==Mode::Online && !idle.is_empty()=>{
+                let id=idle.pop().unwrap();
+                let now=Instant::now();
+                match timeout(settings.heartbeat,settings.policy.claim(&pool)).await{
+                    Ok(Ok(Some(job)))=>{
+                        log("claimed",worker,Some(job.attempt),now,None);
+                        jobs.spawn(execute(pool.clone(),settings,id,job,now,control.clone()));
+                    }
+                    other=>{
+                        idle.push(id);
+                        if !matches!(other,Ok(Ok(None))){
+                            offline(&control);
+                            log("claim_failed",worker,None,now,Some("database"));
+                        }
+                        let jitter=Uuid::new_v4().as_bytes()[0] as u32%11;
+                        next=Instant::now()+settings.poll+settings.poll*jitter/100;
+                    }
+                }
             }
-        };
-        if job
-            .attempt
-            .publish(&pool, &outcome, total, started.elapsed())
-            .await
-            .is_err()
-        {
-            log("publication_failed", Some(&job), started, Some("database"));
-            break Err("publication_failed");
         }
-        match outcome {
-            Ok(_) => log("completed", Some(&job), started, None),
-            Err(error) => log(
-                "failed",
-                Some(&job),
-                started,
-                json!(error.reason_code()).as_str(),
-            ),
-        }
-        if stopping {
-            break Ok(());
-        }
-    };
-    if let Some(runner) = runner {
-        cleanup = runner.shutdown_async().await;
     }
-    cleanup.map_err(|_| "cleanup_failed")?;
-    result
+    signals.abort();
+    log("worker_stopped", worker, None, start, None);
+    Ok(())
 }
 
-#[tokio::main]
+async fn run() -> Result<(), &'static str> {
+    let config =
+        ExecutionConfig::load(env::var_os("TASKFORGE_REAL_CONFIG").ok_or("missing_config")?)
+            .map_err(|_| "invalid_sandbox_config")?;
+    if env::args().nth(1).as_deref() == Some("--supervise") {
+        let id = env::args()
+            .nth(2)
+            .and_then(|s| s.parse().ok())
+            .ok_or("missing_id")?;
+        return supervisor::child(id, config).await;
+    }
+    let settings = Settings::load(&config)?;
+    serve(config, settings).await
+}
+
+#[tokio::main(worker_threads = 2)]
 async fn main() -> ExitCode {
-    let started = Instant::now();
-    let result = run().await;
-    log("worker_stopped", None, started, result.err());
-    if result.is_ok() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
+    let start = Instant::now();
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            log("worker_failed", Uuid::nil(), None, start, Some(error));
+            ExitCode::FAILURE
+        }
     }
 }

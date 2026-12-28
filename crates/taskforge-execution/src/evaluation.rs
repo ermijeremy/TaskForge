@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{ExecutionLimits, Problem};
@@ -15,6 +15,13 @@ pub const MAX_DIAGNOSTIC_BYTES: usize = 4096;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub struct BoundedDiagnostic(String);
+
+impl<'de> Deserialize<'de> for BoundedDiagnostic {
+    fn deserialize<D: serde::Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
+        let message = String::deserialize(decoder)?;
+        Ok(Self::new(&message))
+    }
+}
 
 impl BoundedDiagnostic {
     pub fn new(message: &str) -> Self {
@@ -37,7 +44,7 @@ impl fmt::Display for BoundedDiagnostic {
 }
 
 /// Final user-code outcomes. Infrastructure failure is a separate error type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
     Accepted,
@@ -50,7 +57,7 @@ pub enum Verdict {
 
 /// Stable machine-readable explanation. Mapping/validation does not classify
 /// sandbox metadata or decide precedence; those are issue #8 responsibilities.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvaluationReason {
     AllTestsPassed,
@@ -68,7 +75,7 @@ pub enum EvaluationReason {
 /// CPU/wall are sums of test execution; memory is the maximum per-test peak.
 /// Setup/cleanup are excluded. If any required measurement is unavailable, its
 /// aggregate is None (JSON null). A measured zero remains Some(0).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct ResourceUsage {
     pub cpu_time_ms: Option<u64>,
     pub wall_time_ms: Option<u64>,
@@ -77,7 +84,7 @@ pub struct ResourceUsage {
 
 /// Candidate result assembled by trusted evaluation code. Constructing these
 /// fields does not validate them. Return only EvaluationResult from a Runner.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Deserialize, Debug, Clone, Serialize)]
 pub struct EvaluationResultFields {
     pub verdict: Verdict,
     pub reason_code: EvaluationReason,
@@ -169,7 +176,7 @@ pub enum ResultValidationError {
 
 /// Infrastructure failures remain distinct from valid failing submissions.
 /// A future worker decides whether/when to retry; the contract does not do so.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InfrastructureReason {
     InvalidConfiguration,
@@ -184,7 +191,7 @@ pub enum InfrastructureReason {
     InternalFailure,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Error, Serialize)]
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq, Error, Serialize)]
 #[error("infrastructure failure ({reason_code:?}): {diagnostic}")]
 pub struct InfrastructureError {
     reason_code: InfrastructureReason,
