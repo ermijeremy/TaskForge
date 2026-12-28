@@ -10,7 +10,7 @@ async fn fresh_and_repeat_migrations(pool: PgPool) {
             .fetch_all(&pool)
             .await
             .unwrap();
-    assert_eq!(versions, [1, 2]);
+    assert_eq!(versions, [1, 2, 3]);
 }
 
 #[sqlx::test(fixtures("sample"))]
@@ -177,10 +177,14 @@ async fn explain_queue_queries(pool: PgPool) -> sqlx::Result<()> {
         SELECT 'sample', 'python', 'pass', now() - i * interval '1 second'
         FROM generate_series(1, 20000) i;
         INSERT INTO jobs (submission_id, accepted_at, available_at, state, attempt_count,
-                          first_started_at, terminal_at)
+                          first_started_at, terminal_at, worker_id, attempt_token, lease_expires_at, attempt_deadline)
         SELECT id, accepted_at, accepted_at,
                CASE WHEN n <= 100 THEN 'queued' WHEN n <= 200 THEN 'running' ELSE 'completed' END,
-               (n > 100)::int, CASE WHEN n > 100 THEN now() END, CASE WHEN n > 200 THEN now() END
+               (n > 100)::int, CASE WHEN n > 100 THEN now() END, CASE WHEN n > 200 THEN now() END,
+               CASE WHEN n BETWEEN 101 AND 200 THEN gen_random_uuid() END,
+               CASE WHEN n BETWEEN 101 AND 200 THEN gen_random_uuid() END,
+               CASE WHEN n BETWEEN 101 AND 200 THEN now() END,
+               CASE WHEN n BETWEEN 101 AND 200 THEN now() END
         FROM (SELECT id, accepted_at, row_number() OVER (ORDER BY accepted_at DESC) n FROM submissions) s;
         ANALYZE jobs;
     ").execute(&pool).await?;

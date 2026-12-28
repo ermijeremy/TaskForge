@@ -1,6 +1,6 @@
 # Phase 3 — Multiple Workers and Failure Recovery
 
-**Status:** Planned; no implementation yet.
+**In progress.** [Ownership transactions and attempt history](docs/ownership.md) are implemented. Worker supervision and full reliability verification follow.
 
 **Depends on:** All exit checks in [Phase 2](phase_2.md).
 

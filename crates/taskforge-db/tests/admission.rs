@@ -87,7 +87,8 @@ async fn committed_pair_and_capacity_lifecycle(pool: PgPool) {
     .await
     .unwrap();
     assert!(valid);
-    sqlx::query("UPDATE jobs SET state='running', first_started_at=now(), attempt_count=1")
+    sqlx::query("UPDATE jobs SET state='running',worker_id=gen_random_uuid(),attempt_token=gen_random_uuid(),
+        lease_expires_at=now(),attempt_deadline=now(), first_started_at=now(), attempt_count=1")
         .execute(&pool)
         .await
         .unwrap();
@@ -98,7 +99,8 @@ async fn committed_pair_and_capacity_lifecycle(pool: PgPool) {
     assert_eq!(counts(&pool).await, (1, 1, 1));
     sqlx::raw_sql(
         "UPDATE submissions SET verdict='accepted', passed_tests=5, total_tests=5;
-                   UPDATE jobs SET state='completed', terminal_at=now()",
+                   UPDATE jobs SET state='completed', terminal_at=now(),worker_id=NULL,
+                   attempt_token=NULL,lease_expires_at=NULL,attempt_deadline=NULL",
     )
     .execute(&pool)
     .await
