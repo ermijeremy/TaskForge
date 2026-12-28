@@ -1,8 +1,8 @@
 # Phase 2 — Durable API and Single Worker
 
 **Complete on the supported Linux host.** See the [verification matrix](docs/setup/phase-2-verification.md)
-and [deployment guide](docs/setup/phase-2.md). Automatic recovery from an
-ungraceful worker exit remains a Phase 3 goal.
+and [deployment guide](docs/setup/phase-2.md). See [Phase 3](phase_3.md) for recovery after
+an ungraceful worker exit.
 
 **Depends on:** All exit checks in [Phase 1](phase_1.md).
 

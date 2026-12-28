@@ -1,6 +1,7 @@
 # Phase 3 — Multiple Workers and Failure Recovery
 
-**In progress.** [Ownership transactions and attempt history](docs/ownership.md) are implemented. [Worker supervision](docs/worker.md) is implemented. Full reliability verification follows.
+**Complete on the supported Linux host.** See the [reliability matrix and measured recovery](docs/setup/phase-3-verification.md),
+[ownership transactions and attempt history](docs/ownership.md) and [worker supervision](docs/worker.md).
 
 **Depends on:** All exit checks in [Phase 2](phase_2.md).
 
@@ -137,14 +138,14 @@ For crash recovery, measure expiry-to-reclaim delay and show that it includes ma
 
 ## 4. Exit Criteria
 
-- [ ] Two independent workers complete the same shared workload correctly.
-- [ ] Lease renewal, expiry, hard deadline, and three-attempt budget are enforced.
-- [ ] Expired attempts cannot renew, publish, or overwrite terminal results.
-- [ ] Crash, stale-result, recovery-race, and retry-exhaustion tests pass.
-- [ ] Worker slots and sandbox identities remain bounded and independent.
-- [ ] Shutdown, database outage, and worker-kill behavior are verified on the supported host.
-- [ ] Atomic acceptance, final publication, and admission tests still pass.
-- [ ] Architecture/lifecycle documentation describes actual guarantees and limitations.
+- [x] Two independent workers complete the same shared workload correctly.
+- [x] Lease renewal, expiry, hard deadline, and three-attempt budget are enforced.
+- [x] Expired attempts cannot renew, publish, or overwrite terminal results.
+- [x] Crash, stale-result, recovery-race, and retry-exhaustion tests pass.
+- [x] Worker slots and sandbox identities remain bounded and independent.
+- [x] Shutdown, database outage, and worker-kill behavior are verified on the supported host.
+- [x] Atomic acceptance, final publication, and admission tests still pass.
+- [x] Architecture/lifecycle documentation describes actual guarantees and limitations.
 
 ## 5. Explicitly Deferred
 

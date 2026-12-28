@@ -1,10 +1,14 @@
 # Run TaskForge locally
 
 The local stack uses PostgreSQL 17.12 and an Axum API in Docker Compose.
-One native Linux worker performs all judging through Isolate 2.7 and the
+This guide starts one native Linux worker using Isolate 2.7 and the
 verified CPython 3.14.10 runtime. Docker manages the services. Isolate
 provides the submission sandbox. Keep this unauthenticated deployment on a
 trusted host. Anyone who can reach the API can submit code and read status.
+
+Before upgrading a Phase 2 database, stop old workers and the API and
+follow the [migration procedure](../ownership.md). New installations can
+start with the steps below.
 
 ## Start the stack
 
@@ -80,7 +84,7 @@ Database statement and lock waits are capped at five and two seconds.
 See [pool and schema](../persistence.md), [API limits](../api.md),
 [admission](../admission.md) and [worker settings](../worker.md) for the
 remaining ranges and behavior. The worker reads sandbox paths from the JSON
-selected by TASKFORGE_REAL_CONFIG. Run the documented single worker only.
+selected by TASKFORGE_REAL_CONFIG. For multiple workers, assign [disjoint ranges](../worker.md).
 
 ## Reproduce the checks
 
@@ -103,8 +107,7 @@ python3 -B tools/verify-phase-2.py --native
 ```
 
 The native run judges real fixtures and deliberately terminates a test worker.
-A killed worker can leave jobs running indefinitely. The test holds the
-private-test read during evaluation setup so the kill happens after commit
-and before a sandbox can be orphaned. A replacement processes new work while
-the old job stays running. Automatic reassignment, leases and retries belong
-to Phase 3. There is no blanket reset on startup.
+The current verifier blocks publication after evaluation, kills the worker,
+and checks that another worker recovers the job after expiry. There is no
+blanket reset on startup. See the [Phase 3 verification](phase-3-verification.md)
+for additional multi-worker scenarios.

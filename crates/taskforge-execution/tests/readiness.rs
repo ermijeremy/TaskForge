@@ -314,3 +314,28 @@ fn multi_process_policy_and_symlinked_lock_fail_without_initialization() {
     assert!(!f.calls().contains("--init"));
     assert_eq!(fs::read_to_string(target).unwrap(), "do not overwrite");
 }
+
+#[test]
+fn restart_only_reconciles_unowned_in_range_leftovers() {
+    let f = Fixture::new();
+    f.flag("cgroup/box-2");
+    f.flag("cgroup/box-4");
+    check_readiness(&f.config()).unwrap();
+    let calls = f.calls();
+    assert!(!calls.contains("--box-id=2"));
+    let cleanup = "--cg --box-id=4 --cleanup";
+    assert_eq!(calls.matches(cleanup).count(), 2);
+    assert!(calls.find(cleanup).unwrap() < calls.find("--init").unwrap());
+}
+
+#[test]
+fn quarantined_box_is_never_initialized_or_cleaned_on_restart() {
+    let f = Fixture::new();
+    f.flag("locks/box-3.quarantine");
+    f.flag("cgroup/box-3");
+    assert!(matches!(
+        check_readiness(&f.config()),
+        Err(ReadinessError::Prerequisite(_))
+    ));
+    assert!(!f.calls().contains("--box-id="));
+}

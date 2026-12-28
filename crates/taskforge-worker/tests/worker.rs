@@ -110,6 +110,21 @@ async fn terminal_results_are_atomic_and_immutable(pool: PgPool) {
             EvaluationReason::ProgramFailed,
             "runtime_error",
         ),
+        (
+            Verdict::TimeLimitExceeded,
+            EvaluationReason::WallTimeLimitExceeded,
+            "time_limit_exceeded",
+        ),
+        (
+            Verdict::MemoryLimitExceeded,
+            EvaluationReason::ConfirmedMemoryLimitKill,
+            "memory_limit_exceeded",
+        ),
+        (
+            Verdict::OutputLimitExceeded,
+            EvaluationReason::CombinedOutputLimitExceeded,
+            "output_limit_exceeded",
+        ),
     ] {
         let id = queue(&pool).await;
         let job = Policy::default().claim(&pool).await.unwrap().unwrap();
@@ -129,7 +144,7 @@ async fn terminal_results_are_atomic_and_immutable(pool: PgPool) {
                 .await
                 .is_err()
         );
-        let ok:bool=sqlx::query_scalar("SELECT state='completed' AND verdict=$2 AND test_cpu_ms=0
+        let ok:bool=sqlx::query_scalar("SELECT state='completed' AND attempt_count=1 AND verdict=$2 AND test_cpu_ms=0
             AND test_wall_ms IS NULL AND peak_memory_bytes=512 AND evaluation_wall_ms=900
             AND terminal_at IS NOT NULL FROM submissions s JOIN jobs j ON j.submission_id=s.id WHERE s.id=$1")
             .bind(id).bind(expected).fetch_one(&pool).await.unwrap();

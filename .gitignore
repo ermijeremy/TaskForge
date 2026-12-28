@@ -1,5 +1,5 @@
 /target/
-/examples/judge.local.json
+/examples/*.local.json
 
 /artifacts/phase-1.local.log
 
