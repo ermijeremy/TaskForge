@@ -2,3 +2,5 @@
 /examples/judge.local.json
 
 /artifacts/phase-1.local.log
+
+/.env

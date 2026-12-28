@@ -20,6 +20,8 @@ pub enum DbError {
     InvalidUrl,
     #[error("TASKFORGE_DB_MAX_CONNECTIONS must be between 1 and 32")]
     InvalidPoolSize,
+    #[error("TASKFORGE_DB_ACQUIRE_MS must be between 1 and 3000")]
+    InvalidAcquireTimeout,
     #[error("database unavailable or connection timed out")]
     Unavailable,
     #[error("database migration failed or timed out")]
@@ -38,6 +40,7 @@ pub enum DbError {
 pub struct DatabaseConfig {
     options: PgConnectOptions,
     max_connections: u32,
+    acquire_timeout: Duration,
 }
 
 impl DatabaseConfig {
@@ -48,7 +51,21 @@ impl DatabaseConfig {
             Err(std::env::VarError::NotPresent) => 5,
             Err(_) => return Err(DbError::InvalidPoolSize),
         };
-        Self::new(&url, max)
+        let mut config = Self::new(&url, max)?;
+        match std::env::var("TASKFORGE_DB_ACQUIRE_MS") {
+            Ok(value) => {
+                let ms = value
+                    .parse::<u64>()
+                    .map_err(|_| DbError::InvalidAcquireTimeout)?;
+                if ms == 0 || Duration::from_millis(ms) > ACQUIRE_TIMEOUT {
+                    return Err(DbError::InvalidAcquireTimeout);
+                }
+                config.acquire_timeout = Duration::from_millis(ms);
+            }
+            Err(std::env::VarError::NotPresent) => (),
+            Err(_) => return Err(DbError::InvalidAcquireTimeout),
+        }
+        Ok(config)
     }
 
     pub fn new(url: &str, max_connections: u32) -> Result<Self, DbError> {
@@ -74,6 +91,7 @@ impl DatabaseConfig {
         Ok(Self {
             options,
             max_connections,
+            acquire_timeout: ACQUIRE_TIMEOUT,
         })
     }
 
@@ -81,14 +99,14 @@ impl DatabaseConfig {
     pub fn lazy_pool(self) -> PgPool {
         PgPoolOptions::new()
             .max_connections(self.max_connections)
-            .acquire_timeout(ACQUIRE_TIMEOUT)
+            .acquire_timeout(self.acquire_timeout)
             .connect_lazy_with(self.options)
     }
 
     pub async fn connect(self) -> Result<PgPool, DbError> {
         PgPoolOptions::new()
             .max_connections(self.max_connections)
-            .acquire_timeout(ACQUIRE_TIMEOUT)
+            .acquire_timeout(self.acquire_timeout)
             .connect_with(self.options)
             .await
             .map_err(|_| DbError::Unavailable)

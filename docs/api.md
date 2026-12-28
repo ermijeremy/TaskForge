@@ -14,7 +14,7 @@ curl "$url/health/ready"
 curl "$url/problems"
 curl "$url/problems/sum-two-integers-v2"
 curl -i -H 'Content-Type: application/json' "$url/submissions" \
-  -d '{"problem_id":"sum-two-integers-v2","language":"python","source":"print(sum(map(int,input().split())))"}'
+  -d '{"problem_id":"sum-two-integers-v2","language":"python","source":"import sys\nprint(sum(map(int,sys.stdin.buffer.read().split())))"}'
 ```
 
 Liveness returns HTTP 200 while the process serves requests. Readiness requires
@@ -41,7 +41,8 @@ The job supplies state and start/terminal timestamps. The result stays null
 while queued or running. Completed jobs publish user verdicts. Failed jobs
 publish `internal_judge_error`. Results include `verdict`, `passed_tests`,
 `total_tests`, `test_cpu_ms`, `test_wall_ms`, `peak_memory_bytes` and
-`evaluation_wall_ms`. Unknown measurements are null. Private tests, source,
+`evaluation_wall_ms`. Unknown measurements are null. Infrastructure failures also return null
+for unknown test counts. Private tests, source,
 program output and worker diagnostics stay private.
 
 ## Failures and settings

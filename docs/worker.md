@@ -47,5 +47,5 @@ concurrent acceptance during slow work and shutdown, then audits sandbox slots.
 ```bash
 cargo test --locked -p taskforge-worker --features postgres-tests
 cargo build --workspace --locked
-TASKFORGE_REAL_CONFIG="$PWD/examples/judge.local.json" python3 tools/verify-worker.py
+TASKFORGE_REAL_CONFIG="$PWD/examples/judge.local.json" python3 tools/verify_worker.py
 ```

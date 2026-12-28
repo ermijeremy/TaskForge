@@ -2,8 +2,9 @@
 
 [Issue #20](https://github.com/ermijeremy/TaskForge/issues/20) covers the first
 part of [Phase 2](../phase_2.md). The shared Rust crate uses SQLx 0.9.1 with
-PostgreSQL 17. Migrations, immutable problem imports and validated reads are available. HTTP admission and the worker come later. No worker crash
-recovery exists yet.
+PostgreSQL 17. See the [full deployment guide](setup/phase-2.md) for the
+API and native worker. The standalone database below is for development
+and uses the same default port as the Compose database.
 
 ## Run locally
 
@@ -37,7 +38,7 @@ cargo test --locked -p taskforge-db --features postgres-tests --test postgres \
 DATABASE_URL must use postgres:// or postgresql:// with a database name.
 Omit query parameters and fragments. TASKFORGE_DB_MAX_CONNECTIONS defaults
 to 5 per process and accepts 1–32. Pool acquisition including connection
-establishment has a 3 second budget. PostgreSQL limits lock waits to 2 seconds,
+establishment defaults to 3000 ms (TASKFORGE_DB_ACQUIRE_MS, 1–3000). PostgreSQL limits lock waits to 2 seconds,
 statements to 5 seconds, and idle transactions to 10 seconds. Client deadlines
 bound the trusted read to 6 seconds and the migration run to 30 seconds after
 acquisition. The CLI reports errors by category and disables SQL statement logs.
@@ -58,7 +59,7 @@ acquisition. The CLI reports errors by category and disables SQL statement logs.
   `now()` gives both rows the same transaction timestamp. A composite foreign
   key guarantees that the indexed job acceptance time matches the submission.
   Each submission can have at most one job. Admission and terminal publication
-  must each commit their two changes together in later issues.
+  each commit their two changes together.
 
 ## Immutable problem revisions
 
