@@ -6,11 +6,11 @@ async fn fresh_and_repeat_migrations(pool: PgPool) {
     migrate(&pool).await.unwrap();
     migrate(&pool).await.unwrap();
     let versions: Vec<i64> =
-        sqlx::query_scalar("SELECT version FROM _sqlx_migrations WHERE success")
+        sqlx::query_scalar("SELECT version FROM _sqlx_migrations WHERE success ORDER BY version")
             .fetch_all(&pool)
             .await
             .unwrap();
-    assert_eq!(versions, [1]);
+    assert_eq!(versions, [1, 2]);
 }
 
 #[sqlx::test(fixtures("sample"))]
@@ -97,6 +97,10 @@ async fn lifecycle_constraints_and_results(pool: PgPool) -> sqlx::Result<()> {
         ),
         ("UPDATE submissions SET verdict='accepted'", "23514"),
         ("UPDATE submissions SET test_cpu_ms=0", "23514"),
+        (
+            "UPDATE submissions SET verdict='wrong_answer',passed_tests=6,total_tests=5",
+            "23514",
+        ),
         (
             "UPDATE submissions SET verdict='accepted',passed_tests=5,total_tests=5,test_wall_ms=-1",
             "23514",

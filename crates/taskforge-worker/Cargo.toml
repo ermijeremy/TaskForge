@@ -1,0 +1,25 @@
+[package]
+name = "taskforge-worker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+sqlx.workspace = true
+taskforge-db.workspace = true
+taskforge-execution.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[features]
+postgres-tests = []
+
+[[test]]
+name = "worker"
+required-features = ["postgres-tests"]
+
+[lints]
+workspace = true

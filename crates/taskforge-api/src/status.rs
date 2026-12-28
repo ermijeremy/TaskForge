@@ -40,8 +40,8 @@ struct Status {
 #[derive(Serialize)]
 struct Final {
     verdict: String,
-    passed_tests: i32,
-    total_tests: i32,
+    passed_tests: Option<i32>,
+    total_tests: Option<i32>,
     test_cpu_ms: Option<i64>,
     test_wall_ms: Option<i64>,
     peak_memory_bytes: Option<i64>,
@@ -71,8 +71,8 @@ pub(super) async fn read(
             }
             Some(Final {
                 verdict,
-                passed_tests: row.passed_tests.ok_or_else(unavailable)?,
-                total_tests: row.total_tests.ok_or_else(unavailable)?,
+                passed_tests: row.passed_tests,
+                total_tests: row.total_tests,
                 test_cpu_ms: row.test_cpu_ms,
                 test_wall_ms: row.test_wall_ms,
                 peak_memory_bytes: row.peak_memory_bytes,

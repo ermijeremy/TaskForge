@@ -3,7 +3,7 @@
 **Status** — Section 1.1 is complete. The [persistence guide](docs/persistence.md)
 records the migration, immutable seed and query checks.
 Section 1.3 is complete with an [admission guide](docs/admission.md).
-Section 1.2 is complete. See the [API guide](docs/api.md). Worker execution and deployment are planned.
+Section 1.2 is complete. See the [API guide](docs/api.md). The [single worker](docs/worker.md) implements section 1.4. Deployment verification is next.
 
 **Depends on:** All exit checks in [Phase 1](phase_1.md).
 
@@ -119,12 +119,12 @@ Integration tests must query the real database to verify atomicity and persisted
 - [x] Migrations and seed command reproduce the schema and three problems.
 - [x] All routes and the error contract are documented with example requests.
 - [x] Acceptance commits a submission and job together before returning 202.
-- [ ] The worker evaluates committed jobs independently of the API.
-- [ ] Results and job terminal state publish together.
+- [x] The worker evaluates committed jobs independently of the API.
+- [x] Results and job terminal state publish together.
 - [ ] Request size, unfinished capacity, and output/diagnostics are bounded.
 - [ ] Persistence, concurrency, validation, and rollback tests pass.
 - [ ] Setup reproduces the flow on the supported Linux host.
-- [ ] Documentation states that ungraceful worker recovery is not implemented yet.
+- [x] Documentation states that ungraceful worker recovery is not implemented yet.
 
 ## 4. Explicitly Deferred
 
